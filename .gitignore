@@ -221,3 +221,29 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Team 11: never commit data, checkpoints, weights, or secrets ---
+data/
+gsm8k_prepared/
+*.jsonl
+*.zip
+checkpoints/
+outputs/
+wandb/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.gguf
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
+service-account*.json
+.venv/
+venv/
+.ipynb_checkpoints/
+.DS_Store
+.claude/settings.local.json
