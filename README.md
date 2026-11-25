@@ -50,13 +50,16 @@ pytest tests/                       # expect 22 passed
 The data tests check the files' SHA-256 hashes, so a passing run means you have exactly the same splits as everyone else. Data is **never** committed to Git; it lives in `data/` locally and in the shared bucket.
 
 ### VM setup (GPU)
-**Versions must be confirmed inside the NeMo container on the VM before shared runs.** The pilot passed with `nemo-automodel==0.7.0` + `transformers==5.18.0`, but NVIDIA's release notes map container `26.02` to an older AutoModel (0.3.x, transformers 5.0.0). The confirmed versions will be recorded in [docs/decisions.md](docs/decisions.md).
-
-Inside the container, install our code **without** dependencies, so pip never changes the container's torch/transformers. Never run `pip install -r requirements.txt` there.
+We don't use the NeMo Docker container: its NeMo version (0.3.x) differs from the one our pilot passed with, and the GPU image has no Docker. Instead, every GPU machine builds the **exact** environment in `requirements-gpu.txt` (nemo-automodel 0.7.0, transformers 5.18.0, torch 2.15.0, bitsandbytes 0.50.2), recorded from our L4 VM on Nov 25.
 ```bash
-pip install -e . --no-deps
-pytest tests/
+curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env
+uv venv --python 3.12 ~/venv && source ~/venv/bin/activate
+uv pip install -r requirements-gpu.txt && uv pip install -e . --no-deps
+python scripts/patch_nemo_lora_kernel.py   # NeMo 0.7.0 + Triton 3.9 import fix
+python scripts/check_gpu_env.py            # expect: ALL CHECKS PASSED
+pytest tests/                              # expect: 22 passed (after running notebook 01)
 ```
+The repo is private: give the VM its own SSH key (`ssh-keygen -t ed25519`) and add the public key at github.com/settings/keys. Never type a password or token into the VM.
 GCP project setup and VM commands are below.
 
 ## Experiment design
@@ -100,7 +103,7 @@ The longest example is 483 tokens, so max length is 512. Only the answer and `<|
 
 | Dates | Work |
 |---|---|
-| Nov 25 | Repo cleanup (this branch), VM set up |
+| Nov 25 | Repo cleanup (this branch); L4 VM set up and verified |
 | **Fri Nov 27** | **NeMo gate:** full FT, LoRA and QLoRA pilots run on the L4, plus baselines. If not, switch to Hugging Face + PEFT |
 | Nov 28 | LR sweep, in parallel across members' VMs |
 | Nov 29–Dec 1 | Main runs: 3 methods × 3 seeds |
@@ -143,12 +146,15 @@ src/team11/formatting.py        prompts, tokens, loss mask (shared)
 src/team11/grading.py           GSM8K grader (shared)
 tests/                          pytest: grader, data hashes, chat template, loss mask
 docs/decisions.md               decision log with reasons
+scripts/check_gpu_env.py        verify a GPU environment (no changes)
+scripts/patch_nemo_lora_kernel.py  NeMo 0.7.0 + Triton 3.9 fix
+requirements-gpu.txt            exact GPU environment
 scripts/, results/              TODO: training, evaluation, run log
 ```
 Never commit data, checkpoints, model weights, tokens or keys.
 
 ## Known risks
-- **Version drift** between Colab and the VM container (see VM setup).
+- **Version drift:** every GPU machine must use `requirements-gpu.txt` and pass `scripts/check_gpu_env.py` + `pytest`.
 - **QLoRA through NeMo** is untested; it is the main risk for the Nov 27 gate.
 - QLoRA is often slower than LoRA, so we report time as well as memory.
 - Qwen3 may have seen GSM8K during pretraining (possible contamination); noted as a limitation.

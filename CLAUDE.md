@@ -52,7 +52,7 @@ TA: Prabakaran Chandran.
 | Nov 25 | **Stretch goals only:** MMLU by generation and Qwen3-4B memory runs start only after the main runs finish (Dec 1). The core result doesn't need them |
 | Nov 25 | **One training script**, `scripts/train.py --method full\|lora\|qlora`, run in `tmux` on the VM (not notebooks). One script guarantees identical shared settings |
 | Nov 25 | **Precision rule (all methods):** trainable weights in fp32, frozen weights in bf16 (QLoRA: 4-bit NF4), compute in bf16 autocast. Pure-bf16 full FT would round away small updates at LR ~1e-5 and look like "learns less" |
-| Nov 25 | **Environment:** the `26.02` container reportedly ships nemo-automodel 0.3.x + transformers 5.0.0, not the 0.7.0 + 5.18.0 the pilot passed with. Use the pilot's versions on the VM (a newer container with 0.7.x, or pip-install 0.7.0 + 5.18.0 in `26.02`). Confirm on the VM; `pytest` there proves data/template/mask match the Mac |
+| Nov 25 | **Environment:** the `26.02` container reportedly ships nemo-automodel 0.3.x + transformers 5.0.0, not the 0.7.0 + 5.18.0 the pilot passed with. Use the pilot's versions on the VM (a newer container with 0.7.x, or pip-install 0.7.0 + 5.18.0 in `26.02`). Confirm on the VM; `pytest` there proves data/template/mask match the Mac. *(Superseded: VM uses a uv venv from `requirements-gpu.txt`, no container; see docs/decisions.md)* |
 
 ## Professor's feedback (must be addressed in the final work)
 1. Name who leads each of the five workstreams.
@@ -80,10 +80,10 @@ TA: Prabakaran Chandran.
 - **Tokenization consistency.** We tokenize ourselves (`encode_training_row`), so NeMo's chat-template handling is not used. Still check that `render_prompt(row) + completion + eos_token` is a prefix of `apply_chat_template(prompt + completion, enable_thinking=False)`, including Qwen3's empty `<think>\n\n</think>\n\n` block. A mismatch between training and evaluation format silently degrades quality.
 - **Baseline format failures on GSM8K.** The relaxed grader accepts `Final answer: 18 eggs`. An untrained model may still write `\boxed{18}` with no label (graded by the last-number fallback). Count labeled/fallback/unparsed on the baseline and read ~20 non-labeled outputs, so "math gain" doesn't include "format gain".
 - **Pilot precision differs from real runs.** The Colab pilot ran in fp16 on a T4; real runs use bf16 on the L4. Re-run the pilots on the L4.
-- **Versions (check first on the VM).** The Colab pilot used `nemo-automodel==0.7.0` + `transformers==5.18.0` (plus a one-line patch to NeMo's `lora_kernel.py`, needed only with newer Triton; harmless otherwise). NVIDIA's release notes map container `26.02` to AutoModel 0.3.x (transformers 5.0.0, bitsandbytes 0.49.1). Run the version check in the container before anything else; then `pip install -e . --no-deps` and `pytest tests/`.
+- **Versions (resolved Nov 25).** GPU env = `requirements-gpu.txt` (exact lock from the VM; nemo-automodel 0.7.0, transformers 5.18.0, torch 2.15.0, bitsandbytes 0.50.2, triton 3.9.0). Triton 3.9 breaks NeMo 0.7.0's LoRA import until `scripts/patch_nemo_lora_kernel.py` is run. Verify any new GPU env with `scripts/check_gpu_env.py` + `pytest tests/`.
 - QLoRA is often slower than LoRA; report time as well as memory.
 - Possible GSM8K contamination in Qwen3 pretraining: mention as a limitation. ("LoRA Without Regret" avoided Qwen for some math RL experiments for this reason.)
-- Set `MODEL_REVISION` to an exact commit before shared runs; pin all library versions; everyone uses the same container + pinned versions (record them in `docs/decisions.md` once confirmed on the VM).
+- Set `MODEL_REVISION` to an exact commit before shared runs; pin all library versions; every GPU env is built from `requirements-gpu.txt`.
 
 ## Data (done)
 `notebooks/01_data_prep.ipynb` (no GPU; runs on a Mac) writes `data/gsm8k_prepared/` (git-ignored). `notebooks/02_nemo_pilot.ipynb` (GPU) loads those files, checks their hashes against `manifest.json`, and runs the NeMo LoRA pilot. Both replaced `Project_Data_Setup.ipynb` on Nov 25. Note: one `train.jsonl` question contains a U+2028 character, so read JSONL line by line, not with `splitlines()`.
@@ -92,18 +92,20 @@ TA: Prabakaran Chandran.
 - Instruction: "Solve the math problem. Show your work and put the final answer on its own line as: Final answer: <number>."
 - Splits (fixed SHA-256 ordering, seed 42, exact-duplicate check vs. test): `train.jsonl` 6,973 · `validation.jsonl` 500 · `pilot/train_32.jsonl` 32 · `pilot/validation_8.jsonl` 8 · `evaluation/test.jsonl` 1,319. `manifest.json` stores row counts + SHA-256 per file.
 - Grader passes all 7,473 gold answers. Longest example 483 tokens (Qwen3 tokenizer) → limit **512**. Loss mask verified by decoding (only answer + `<|im_end|>` scored).
-- Shared code in `src/team11/formatting.py` and `src/team11/grading.py`; both notebooks import it. `pytest tests/` passes (22 tests, incl. data hashes, grader rules, chat-template prefix check, loss mask). Mac setup: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && pip install -e .`. In the NeMo container use only `pip install -e . --no-deps`.
+- Shared code in `src/team11/formatting.py` and `src/team11/grading.py`; both notebooks import it. `pytest tests/` passes (22 tests, incl. data hashes, grader rules, chat-template prefix check, loss mask). Mac setup: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && pip install -e .`. GPU env (VM): `requirements-gpu.txt` + `uv pip install -e . --no-deps` + the patch script (see VM recipe).
 
 ## GCP setup (done for my project; teammates repeat in their own)
 - Project name `coms4995-fme` (each member uses their own project ID; never commit it), linked to the education billing account with the course credits. Region **us-central1**.
 - Compute Engine API enabled. Quotas approved: `GPUS_ALL_REGIONS`=1, `NVIDIA_L4_GPUS`=1, `PREEMPTIBLE_NVIDIA_L4_GPUS`=1.
 - Columbia org: VMs use **no external IP**. Cloud NAT gives outbound internet; SSH goes through the IAP tunnel. Created: firewall rule `allow-iap-ssh` (tcp:22 from 35.235.240.0/20), router `nat-router`, NAT `nat-config`. (CRF has a "Cloud NAT Configuration Instructions" doc; follow it if anything differs.)
-- **No VM exists yet** (to save credits). Budget alerts: to set at 50/75/90% of $100, with credits **excluded** in the budget scope so alerts track real usage.
+- **VM `team11-l4` exists** (Nov 25): us-central1-a, Spot, g2-standard-4 + L4, image family `common-cu129-ubuntu-2204-nvidia-580`, 200 GB disk. **Stop it when not in use.** Budget alerts set (50/75/90% of $100, credits excluded, alerts only, no cap enforcement).
+- VM has its own SSH key (`~/.ssh/id_ed25519`, added to Kira's GitHub as `team11-l4-vm`; delete it at project end). Repo cloned at `~/team11` on branch `cleanup`; venv at `~/venv`; run work inside `tmux attach -t main`.
 - I use **Cloud Shell** (browser terminal in the console) for gcloud commands.
 
-VM recipe (when ready):
+VM recipe (as used Nov 25; listing all images without `--filter` hangs, so filter server-side):
 ```bash
-FAMILY=$(gcloud compute images list --project=deeplearning-platform-release --no-standard-images --format="value(family)" | grep -E "^common-cu1" | grep -i ubuntu | sort -V | tail -1); echo "Using: $FAMILY"
+gcloud compute images list --project=deeplearning-platform-release --no-standard-images --filter="family~'^common-cu12.*ubuntu'" --format="value(family)" | sort -uV | tail -5
+FAMILY=common-cu129-ubuntu-2204-nvidia-580
 
 gcloud compute instances create team11-l4 --zone=us-central1-a --machine-type=g2-standard-4 \
   --provisioning-model=SPOT --instance-termination-action=STOP --maintenance-policy=TERMINATE \
@@ -113,8 +115,12 @@ gcloud compute instances create team11-l4 --zone=us-central1-a --machine-type=g2
 
 gcloud compute ssh team11-l4 --zone=us-central1-a --tunnel-through-iap
 nvidia-smi
-docker pull nvcr.io/nvidia/nemo-automodel:26.02
-docker run --rm --gpus all nvcr.io/nvidia/nemo-automodel:26.02 nvidia-smi
+# no Docker on this image; Python env instead (repo is private: use an SSH key, never a password/token in chat)
+curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env
+git clone -b cleanup git@github.com:jess-liang322/team11.git && cd team11
+uv venv --python 3.12 ~/venv && source ~/venv/bin/activate
+uv pip install -r requirements-gpu.txt && uv pip install -e . --no-deps
+python scripts/patch_nemo_lora_kernel.py && python scripts/check_gpu_env.py
 
 # always when done:
 gcloud compute instances stop team11-l4 --zone=us-central1-a
@@ -134,11 +140,12 @@ CLAUDE.md          this file
 README.md          overview, setup, (TODO) reproduction commands
 .gitignore         excludes data/, checkpoints/, weights, .env, venvs
 pyproject.toml     makes `team11` importable (`pip install -e .`); no dependencies on purpose
-requirements.txt   Mac env (transformers==5.18.0); never install it in the NeMo container
+requirements.txt   Mac env (transformers==5.18.0)
+requirements-gpu.txt  exact GPU env from the L4 VM (uv, Python 3.12)
 notebooks/         01_data_prep.ipynb (no GPU), 02_nemo_pilot.ipynb (GPU)
 src/team11/        formatting.py, grading.py (shared by all notebooks/scripts)
 configs/           TODO: per-method settings for our own training script (shared settings identical)
-scripts/           TODO: train, GSM8K eval, MMLU eval, memory measurement, bootstrap
+scripts/           check_gpu_env.py, patch_nemo_lora_kernel.py; TODO: train, GSM8K eval, MMLU eval, memory, bootstrap
 results/runs.csv   TODO: per-run log
 docs/decisions.md  decision log (TA reviews decision history)
 tests/             test_grading.py, test_formatting.py, test_data.py (data tests skip if data/ absent)
@@ -156,7 +163,7 @@ tests/             test_grading.py, test_formatting.py, test_data.py (data tests
 2. ~~Move shared code into `src/team11/`; tests; `requirements.txt`.~~ Done Nov 25.
 3. Short README matching this file and `docs/decisions.md`; commit + push `cleanup`; open PR.
 4. Workstream leads: the team has assigned them; don't track roles in docs/decisions.md.
-5. VM: create, version check in the container, settle the environment, `pip install -e . --no-deps`, `pytest tests/`. Then the shared bucket; upload `gsm8k_prepared/`.
+5. ~~VM: create, environment, checks, pytest.~~ Done Nov 25. Still to do: the shared bucket; upload `gsm8k_prepared/`.
 6. `scripts/train.py --method full|lora|qlora` (from the pilot code); pilots for all three on the L4 by Fri Nov 27; baselines.
 7. Scripts: GSM8K eval (greedy, uses `grading.py`, logs parse status), MMLU via lm-evaluation-harness (log-likelihood), peak-memory logging, paired bootstrap. (MMLU by generation is stretch.)
 
