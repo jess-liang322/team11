@@ -1,0 +1,17 @@
+# Mac / laptop environment: data prep (notebooks/01), tests, analysis. No GPU needed.
+# Training runs inside the NeMo container on the VM (nvcr.io/nvidia/nemo-automodel:26.02),
+# which has its own versions; do NOT install this file there.
+#
+# Setup (from the repo root):
+#   python3 -m venv .venv && source .venv/bin/activate
+#   pip install -r requirements.txt && pip install -e .
+#
+# Versions below were tested on macOS with Python 3.12 on Nov 25.
+transformers==5.18.0      # same as the Colab pilot
+tokenizers==0.23.3
+huggingface_hub==2.4.0
+torch==2.15.0             # CPU build is fine; only used for make_batch tensors
+jinja2==3.1.6             # Qwen3 chat template
+safetensors==0.8.0
+pytest
+jupyter

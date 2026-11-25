@@ -1,0 +1,18 @@
+[project]
+name = "team11"
+version = "0.1.0"
+description = "COMS 4995 Team 11: full fine-tuning vs. LoRA vs. QLoRA on GSM8K"
+requires-python = ">=3.10"
+# No dependencies on purpose: `pip install -e .` must never change the
+# NeMo container's torch/transformers. Mac dependencies are in requirements.txt.
+dependencies = []
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
