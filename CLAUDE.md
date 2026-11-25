@@ -99,7 +99,7 @@ TA: Prabakaran Chandran.
 - Compute Engine API enabled. Quotas approved: `GPUS_ALL_REGIONS`=1, `NVIDIA_L4_GPUS`=1, `PREEMPTIBLE_NVIDIA_L4_GPUS`=1.
 - Columbia org: VMs use **no external IP**. Cloud NAT gives outbound internet; SSH goes through the IAP tunnel. Created: firewall rule `allow-iap-ssh` (tcp:22 from 35.235.240.0/20), router `nat-router`, NAT `nat-config`. (CRF has a "Cloud NAT Configuration Instructions" doc; follow it if anything differs.)
 - **VM `team11-l4` exists** (Nov 25): us-central1-a, Spot, g2-standard-4 + L4, image family `common-cu129-ubuntu-2204-nvidia-580`, 200 GB disk. **Stop it when not in use.** Budget alerts set (50/75/90% of $100, credits excluded, alerts only, no cap enforcement).
-- VM has its own SSH key (`~/.ssh/id_ed25519`, added to Kira's GitHub as `team11-l4-vm`; delete it at project end). Repo cloned at `~/team11` on branch `cleanup`; venv at `~/venv`; run work inside `tmux attach -t main`.
+- VM has its own SSH key (`~/.ssh/id_ed25519`, added to Kira's GitHub as `team11-l4-vm`; delete it at project end). Repo cloned at `~/team11` on branch `kira-qlora` (renamed from `cleanup` Nov 25); venv at `~/venv`; run work inside `tmux attach -t main`.
 - I use **Cloud Shell** (browser terminal in the console) for gcloud commands.
 
 VM recipe (as used Nov 25; listing all images without `--filter` hangs, so filter server-side):
@@ -117,7 +117,7 @@ gcloud compute ssh team11-l4 --zone=us-central1-a --tunnel-through-iap
 nvidia-smi
 # no Docker on this image; Python env instead (repo is private: use an SSH key, never a password/token in chat)
 curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env
-git clone -b cleanup git@github.com:jess-liang322/team11.git && cd team11
+git clone -b kira-qlora git@github.com:jess-liang322/team11.git && cd team11
 uv venv --python 3.12 ~/venv && source ~/venv/bin/activate
 uv pip install -r requirements-gpu.txt && uv pip install -e . --no-deps
 python scripts/patch_nemo_lora_kernel.py && python scripts/check_gpu_env.py
@@ -161,7 +161,7 @@ tests/             test_grading.py, test_formatting.py, test_data.py (data tests
 ## Immediate next tasks
 1. ~~Split the notebook; relax the grader; add the chat-template prefix check; LoRA on all linear layers.~~ Done Nov 25.
 2. ~~Move shared code into `src/team11/`; tests; `requirements.txt`.~~ Done Nov 25.
-3. Short README matching this file and `docs/decisions.md`; commit + push `cleanup`; open PR.
+3. Short README matching this file and `docs/decisions.md`; commit + push (branch `kira-qlora`); open PR. Done Nov 25 except the PR.
 4. Workstream leads: the team has assigned them; don't track roles in docs/decisions.md.
 5. ~~VM: create, environment, checks, pytest.~~ Done Nov 25. Still to do: the shared bucket; upload `gsm8k_prepared/`.
 6. `scripts/train.py --method full|lora|qlora` (from the pilot code); pilots for all three on the L4 by Fri Nov 27; baselines.

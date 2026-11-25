@@ -103,7 +103,7 @@ The longest example is 483 tokens, so max length is 512. Only the answer and `<|
 
 | Dates | Work |
 |---|---|
-| Nov 25 | Repo cleanup (this branch); L4 VM set up and verified |
+| Nov 25 | Repo cleanup; L4 VM set up and verified; QLoRA-in-NeMo smoke test passed (branch `kira-qlora`) |
 | **Fri Nov 27** | **NeMo gate:** full FT, LoRA and QLoRA pilots run on the L4, plus baselines. If not, switch to Hugging Face + PEFT |
 | Nov 28 | LR sweep, in parallel across members' VMs |
 | Nov 29–Dec 1 | Main runs: 3 methods × 3 seeds |
