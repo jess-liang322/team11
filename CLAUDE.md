@@ -18,7 +18,7 @@ COMS 4995 Foundation Model Engineering (Columbia, Prof. Riccardo Miotto), group 
 
 ## Team (5 members; each has $100 GCP credits)
 Candis Wu (cw3817), Nikolaj Kim (nkk2133), Kira Jackson (kj2719), Srinidhi Sathish (ss6340), Jiasong Liang (jl7650).
-Workstreams (each person leads one; **names not yet assigned**, which the professor asked for): data preparation, full fine-tuning, LoRA/QLoRA implementation, benchmark evaluation, resource measurement and analysis.
+Workstreams (each person leads one; the team has assigned them, not tracked in the repo; Kira leads LoRA/QLoRA; name all leads in the slides/report, as the professor asked): data preparation, full fine-tuning, LoRA/QLoRA implementation, benchmark evaluation, resource measurement and analysis.
 TA: Prabakaran Chandran.
 
 ## Deadlines
