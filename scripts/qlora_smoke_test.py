@@ -76,8 +76,18 @@ for name, module in model.named_modules():
         kinds[(name.split(".")[-1], type(module).__name__)] += 1
 for (layer, cls), n in sorted(kinds.items()):
     print(f"  {layer:10} {cls:28} x{n}")
-n4bit = sum(1 for m in model.modules() if type(m).__name__ == "Linear4bit")
-print(f"Linear4bit modules: {n4bit}  (Qwen3-0.6B has 28 layers x 7 projections = 196)")
+# NeMo swaps each layer's class for its own LoRA class, so check what the layer IS and how its
+# weight is STORED (bitsandbytes keeps 4-bit weights in a Params4bit tensor), not the class name.
+import bitsandbytes as bnb
+projections = [m for n, m in model.named_modules() if n.split(".")[-1] in LINEAR_LAYERS]
+n_is_4bit = sum(isinstance(m, bnb.nn.Linear4bit) for m in projections)
+n_params4bit = sum(isinstance(getattr(m, "weight", None), bnb.nn.Params4bit) for m in projections)
+print(f"projection layers: {len(projections)}, Linear4bit subclass: {n_is_4bit}, "
+      f"weights stored as Params4bit: {n_params4bit}  (expect 196 = 28 layers x 7)")
+example = projections[0]
+print(f"  e.g. class chain: {' -> '.join(c.__name__ for c in type(example).__mro__[:4])}; "
+      f"weight {type(example.weight).__name__}, quant_type "
+      f"{getattr(getattr(example.weight, 'quant_state', None), 'quant_type', None)}")
 
 emb = model.get_input_embeddings().weight
 head = model.get_output_embeddings().weight
@@ -109,6 +119,9 @@ grads = [p.grad for p in trainable.values()]
 with_grad = sum(g is not None and g.abs().sum().item() > 0 for g in grads)
 print(f"loss {loss.item():.4f} (finite: {torch.isfinite(loss).item()})")
 print(f"adapter tensors with non-zero gradient: {with_grad}/{len(grads)}")
+for part in ("lora_A", "lora_B"):  # step 1: B starts at zero, so only B gets gradients (as in HW3's LoRALinear)
+    ok = sum(p.grad is not None and p.grad.abs().sum().item() > 0 for n, p in trainable.items() if part in n)
+    print(f"  {part}: {ok}/{sum(part in n for n in trainable)} with gradient")
 print(f"peak GPU memory during the step: {torch.cuda.max_memory_allocated() / GB:.2f} GB")
 assert torch.isfinite(loss).item() and with_grad > 0
 
