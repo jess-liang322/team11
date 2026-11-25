@@ -18,15 +18,13 @@ Training runs on one **NVIDIA L4 (24 GB)** on Google Cloud, using NVIDIA NeMo Au
 
 ## Team
 
-Workstream leads: **to fill in today (Nov 25).**
-
-| Member | UNI | Workstream lead |
-|---|---|---|
-| Candis Wu | cw3817 | TBD |
-| Nikolaj Kim | nkk2133 | TBD |
-| Kira Jackson | kj2719 | TBD |
-| Srinidhi Sathish | ss6340 | TBD |
-| Jiasong Liang | jl7650 | TBD |
+| Member | UNI |
+|---|---|
+| Candis Wu | cw3817 |
+| Nikolaj Kim | nkk2133 |
+| Kira Jackson | kj2719 |
+| Srinidhi Sathish | ss6340 |
+| Jiasong Liang | jl7650 |
 
 Workstreams: data preparation · full fine-tuning · LoRA/QLoRA implementation · benchmark evaluation · resource measurement and analysis. TA: Prabakaran Chandran.
 
@@ -102,7 +100,7 @@ The longest example is 483 tokens, so max length is 512. Only the answer and `<|
 
 | Dates | Work |
 |---|---|
-| Nov 25 | Repo cleanup (this branch), workstream leads, VM set up |
+| Nov 25 | Repo cleanup (this branch), VM set up |
 | **Fri Nov 27** | **NeMo gate:** full FT, LoRA and QLoRA pilots run on the L4, plus baselines. If not, switch to Hugging Face + PEFT |
 | Nov 28 | LR sweep, in parallel across members' VMs |
 | Nov 29–Dec 1 | Main runs: 3 methods × 3 seeds |
