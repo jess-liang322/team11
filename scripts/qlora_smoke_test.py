@@ -18,7 +18,7 @@ from nemo_automodel.components._peft.lora import PeftConfig
 from team11 import formatting
 from team11.formatting import find_repo_root, load_jsonl
 
-GIB = 2**30
+GB = 1e9  # decimal GB, as in HW3 train_model (torch.cuda.max_memory_allocated() / 1e9)
 LINEAR_LAYERS = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 SHARED = dict(  # identical for every method (docs/decisions.md, Nov 25)
     revision=formatting.MODEL_REVISION, force_hf=True, attn_implementation="sdpa",
@@ -28,7 +28,7 @@ SHARED = dict(  # identical for every method (docs/decisions.md, Nov 25)
 
 def gpu_gib():
     torch.cuda.synchronize()
-    return torch.cuda.memory_allocated() / GIB
+    return torch.cuda.memory_allocated() / GB
 
 
 def free(model):
@@ -41,7 +41,7 @@ def free(model):
 print("== Part 1: bf16 reference ==")
 model = NeMoAutoModelForCausalLM.from_pretrained(formatting.MODEL_ID, dtype=torch.bfloat16, **SHARED).to("cuda")
 bf16_gib = gpu_gib()
-print(f"bf16 weights on GPU: {bf16_gib:.2f} GiB")
+print(f"bf16 weights on GPU: {bf16_gib:.2f} GB")
 free(model)
 
 # ---------------- Part 2: 4-bit + LoRA ----------------
@@ -66,7 +66,7 @@ for p in model.parameters():  # precision rule: trainable weights in fp32
     if p.requires_grad:
         p.data = p.data.float()
 q_gib = gpu_gib()
-print(f"4-bit + LoRA weights on GPU: {q_gib:.2f} GiB  (bf16 was {bf16_gib:.2f} GiB, "
+print(f"4-bit + LoRA weights on GPU: {q_gib:.2f} GB  (bf16 was {bf16_gib:.2f} GB, "
       f"saving {100 * (1 - q_gib / bf16_gib):.0f}%)")
 
 # Which classes wrap each projection layer? Expect a 4-bit class plus a LoRA wrapper.
@@ -82,7 +82,7 @@ print(f"Linear4bit modules: {n4bit}  (Qwen3-0.6B has 28 layers x 7 projections =
 emb = model.get_input_embeddings().weight
 head = model.get_output_embeddings().weight
 print(f"embedding dtype {emb.dtype}, output head dtype {head.dtype}, "
-      f"tied (same tensor): {emb.data_ptr() == head.data_ptr()}, size {emb.numel() * emb.element_size() / GIB:.2f} GiB")
+      f"tied (same tensor): {emb.data_ptr() == head.data_ptr()}, size {emb.numel() * emb.element_size() / GB:.2f} GB")
 
 trainable = {n: p for n, p in model.named_parameters() if p.requires_grad}
 assert trainable, "No trainable parameters"
@@ -109,7 +109,7 @@ grads = [p.grad for p in trainable.values()]
 with_grad = sum(g is not None and g.abs().sum().item() > 0 for g in grads)
 print(f"loss {loss.item():.4f} (finite: {torch.isfinite(loss).item()})")
 print(f"adapter tensors with non-zero gradient: {with_grad}/{len(grads)}")
-print(f"peak GPU memory during the step: {torch.cuda.max_memory_allocated() / GIB:.2f} GiB")
+print(f"peak GPU memory during the step: {torch.cuda.max_memory_allocated() / GB:.2f} GB")
 assert torch.isfinite(loss).item() and with_grad > 0
 
 print("\n== Generation from the 4-bit model (untrained adapters = base model) ==")
