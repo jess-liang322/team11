@@ -155,7 +155,7 @@ tests/             test_grading.py, test_formatting.py, test_data.py (data tests
 1. ~~Split the notebook; relax the grader; add the chat-template prefix check; LoRA on all linear layers.~~ Done Nov 25.
 2. ~~Move shared code into `src/team11/`; tests; `requirements.txt`.~~ Done Nov 25.
 3. Short README matching this file and `docs/decisions.md`; commit + push `cleanup`; open PR.
-4. Fill in workstream leads in README and docs/decisions.md (today).
+4. Workstream leads: the team has assigned them; don't track roles in docs/decisions.md.
 5. VM: create, version check in the container, settle the environment, `pip install -e . --no-deps`, `pytest tests/`. Then the shared bucket; upload `gsm8k_prepared/`.
 6. `scripts/train.py --method full|lora|qlora` (from the pilot code); pilots for all three on the L4 by Fri Nov 27; baselines.
 7. Scripts: GSM8K eval (greedy, uses `grading.py`, logs parse status), MMLU via lm-evaluation-harness (log-likelihood), peak-memory logging, paired bootstrap. (MMLU by generation is stretch.)

@@ -23,15 +23,3 @@ Newest decisions are at the bottom. When a decision replaces an earlier one, the
 | Nov 25 | One training script, `scripts/train.py --method full\|lora\|qlora`, run in `tmux` on the VM | One script guarantees identical shared settings across methods; notebooks over IAP SSH are fragile |
 | Nov 25 | Precision rule for all methods: trainable weights fp32, frozen weights bf16 (QLoRA: 4-bit NF4), compute in bf16 autocast. Same model flags for all (our own `gradient_checkpointing_enable()`, Liger and SDPA patching off) | Pure-bf16 full FT rounds away small updates at LR ~1e-5, which would look like "full FT learns less". Identical flags keep the comparison about the method |
 | Nov 25 | VM environment: use the versions the pilot passed with (`nemo-automodel==0.7.0`, `transformers==5.18.0`), via a newer container that ships them or pip-installed in `26.02`. Final versions recorded here after the VM check | NVIDIA's release notes map container `26.02` to AutoModel 0.3.x + transformers 5.0.0, which the pilot never ran on |
-
-## Workstream leads
-
-To fill in today (Nov 25).
-
-| Workstream | Lead |
-|---|---|
-| Data preparation | TBD |
-| Full fine-tuning | TBD |
-| LoRA/QLoRA implementation | TBD |
-| Benchmark evaluation | TBD |
-| Resource measurement and analysis | TBD |
