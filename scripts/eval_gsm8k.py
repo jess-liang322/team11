@@ -9,7 +9,8 @@ Usage (VM, venv active, repo root):
 Baselines are the LoRA / QLoRA model with untrained adapters (B = 0, so the output is exactly
 the base model's), loaded through the same code path as every checkpoint.
 Writes results/gsm8k/<name>/<split>.jsonl (every answer) and <split>_summary.json.
-Same settings for every model: greedy, max_new_tokens 512, batch size 32, left padding.
+Same settings for every model: greedy, max_new_tokens 512, batch size 128, left padding
+(batch size changes greedy outputs slightly, so never change it between models).
 """
 import argparse
 import json
@@ -37,7 +38,7 @@ def parse_args():
     which.add_argument("--baseline", choices=["bf16", "4bit"], help="untrained model")
     p.add_argument("--split", choices=SPLITS, default="validation")
     p.add_argument("--limit", type=int, default=None, help="first N questions only (quick checks)")
-    p.add_argument("--batch-size", type=int, default=32, help="keep identical across models")
+    p.add_argument("--batch-size", type=int, default=128, help="keep identical across models")
     p.add_argument("--max-new-tokens", type=int, default=512)
     p.add_argument("--out-dir", default="results/gsm8k")
     return p.parse_args()
