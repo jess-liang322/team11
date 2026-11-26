@@ -16,15 +16,13 @@ import argparse
 import json
 import time
 from collections import Counter
-from pathlib import Path
 
 import torch
 
 from team11 import formatting
 from team11.grading import grade_answer
-from team11.modeling import git_commit, load_checkpoint, load_model
+from team11.modeling import git_commit, load_for_eval
 from team11.stats import bootstrap_ci
-from team11.training import TrainConfig
 
 GB = 1e9
 SPLITS = {"validation": "data/gsm8k_prepared/validation.jsonl",
@@ -42,17 +40,6 @@ def parse_args():
     p.add_argument("--max-new-tokens", type=int, default=512)
     p.add_argument("--out-dir", default="results/gsm8k")
     return p.parse_args()
-
-
-def get_model(args):
-    """Returns (model, name, info about where it came from)."""
-    if args.checkpoint:
-        model, _, info = load_checkpoint(args.checkpoint)
-        folder = Path(args.checkpoint)
-        return model, f"{folder.parent.name}-{folder.name}", info
-    method = "qlora" if args.baseline == "4bit" else "lora"
-    model = load_model(TrainConfig(method=method, lr=0.0))  # untrained adapters: B = 0
-    return model, f"base-{args.baseline}", {"baseline": args.baseline}
 
 
 @torch.inference_mode()
@@ -90,7 +77,7 @@ def main():
     rows = formatting.load_jsonl(formatting.find_repo_root() / SPLITS[args.split])
     if args.limit:
         rows = rows[:args.limit]
-    model, name, info = get_model(args)
+    model, name, info = load_for_eval(args.checkpoint, args.baseline)
     tokenizer = formatting.load_tokenizer()
 
     torch.cuda.reset_peak_memory_stats()

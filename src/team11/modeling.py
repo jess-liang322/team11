@@ -95,3 +95,21 @@ def load_checkpoint(folder):
     missing = trainable - set(weights)
     assert not missing, f"trainable weights with no saved value: {sorted(missing)[:5]}"
     return model, cfg, info
+
+
+def load_for_eval(checkpoint=None, baseline=None):
+    """Model to evaluate: a checkpoint folder, or an untrained baseline ("bf16" or "4bit").
+
+    Baselines are the LoRA / QLoRA model with untrained adapters (B = 0), so the output is
+    exactly the base model's, through the same code path as every checkpoint.
+    Returns (model, name, info); name is used for the results folder.
+    """
+    if checkpoint:
+        model, _, info = load_checkpoint(checkpoint)
+        folder = Path(checkpoint)
+        return model, f"{folder.parent.name}-{folder.name}", info
+    if baseline not in ("bf16", "4bit"):
+        raise ValueError(f"baseline must be 'bf16' or '4bit', got {baseline!r}")
+    method = "qlora" if baseline == "4bit" else "lora"
+    model = load_model(TrainConfig(method=method, lr=0.0))
+    return model, f"base-{baseline}", {"baseline": baseline}
