@@ -18,7 +18,7 @@ import torch
 from team11 import formatting
 from team11.modeling import load_checkpoint, load_model, save_checkpoint
 from team11.training import (METHODS, TrainConfig, checkpoint_steps, example_order,
-                             lr_multiplier, total_steps)
+                             lr_multiplier, run_name, total_steps)
 
 GB = 1e9  # decimal GB, as in HW3
 
@@ -135,7 +135,7 @@ def check_reload(model, tokenizer, folder):
 def main():
     cfg, args = parse_args()
     print(cfg.to_dict())
-    run_dir = formatting.find_repo_root() / args.out_dir / f"{cfg.method}_lr{cfg.lr:g}_s{cfg.seed}"
+    run_dir = formatting.find_repo_root() / args.out_dir / run_name(cfg.method, cfg.lr, cfg.seed)
     torch.manual_seed(cfg.seed)  # LoRA's A matrices are initialised randomly, so the seed matters at load time
     model = load_model(cfg)
     describe(model)

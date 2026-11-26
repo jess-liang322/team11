@@ -16,7 +16,7 @@ class TrainConfig:
     method: str                      # "full", "lora" or "qlora"
     lr: float                        # tuned per method on validation.jsonl
     seed: int = 0
-    epochs: float = 1.0              # fractions allowed (LR sweep uses ~1/3 epoch)
+    epochs: float = 1.0              # fractions allowed; the LR sweep uses full epochs (decisions.md, Nov 26)
     batch_size: int = 16             # examples per optimizer update (HW3)
     micro_batch: int = 4             # examples per forward/backward; 16 / 4 = 4 accumulation steps
     max_length: int = 512            # longest GSM8K example is 483 tokens
@@ -42,6 +42,11 @@ class TrainConfig:
 
     def to_dict(self):
         return asdict(self)
+
+
+def run_name(method, lr, seed):
+    """Folder name of one training run, e.g. qlora_lr0.0002_s0 (used by train, sweep and eval)."""
+    return f"{method}_lr{lr:g}_s{seed}"
 
 
 def lr_multiplier(step, total_steps, warmup_steps):
