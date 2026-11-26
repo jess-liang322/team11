@@ -18,6 +18,11 @@ from team11.grading import grade_answer
     ("### Final answer:\n\n$$\n\\boxed{\\text{Final answer: 42}}\n$$", "42", (True, "labeled")),
     ("### Final answer:\n\n$$\n\\boxed{\\text{Final answer: 12.90}}\n$$", "12.9", (True, "labeled")),
     ("### Final Answer:\n\n$$\n\\boxed{800}\n$$", "600", (False, "labeled")),
+    # Placeholder copied from the instruction is not a label; the real label above it counts.
+    ("### Final answer:\n\n$$\n\\boxed{9}\n$$\n\nFinal answer: <number>.", "9", (True, "labeled")),
+    ("Profit: 6000 - 16500 = -10500\n\n### Final answer:\nFinal answer: <number>.", "3000", (False, "unparsed")),
+    ("Final answer: <number>.", "42", (False, "unparsed")),
+    ("Final answer: <15>.", "15", (True, "labeled")),  # a real number in brackets still counts
     # No label: last \boxed{} first (status "boxed"), even if numbers follow it.
     ("So the total is \\boxed{56}. Check: 2 + 2 = 4", "56", (True, "boxed")),
     ("The total is \\boxed{\\$300}.", "300", (True, "boxed")),

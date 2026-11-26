@@ -9,6 +9,7 @@ next non-empty line. Without any label, fall back to the last number in the text
 "### Final answer:" then a LaTeX block with \boxed{...} a few lines below. If the label line
 has no number, the first \boxed{} after the label is used before the next line. With no
 label at all, the last \boxed{} is used before the last-number fallback (status "boxed").
+Label lines that only repeat the instruction's placeholder ("Final answer: <number>.") are ignored.
 
 grade_answer returns (correct, parse_status), where parse_status is
 "labeled", "boxed", "fallback" or "unparsed". Log the status: it separates format
@@ -23,6 +24,8 @@ LABEL = re.compile(r"^[ \t>#*_-]*Final answer[ \t*_]*:[ \t*_]*(.*)$", re.I | re.
 ANY_NUMBER = re.compile(rf"(?<![\w.,/])({NUM})(?![\w,/]|\.\d)")
 # \boxed{...}, allowing one level of nested braces, e.g. \boxed{\text{Final answer: 42}}.
 BOXED = re.compile(r"\\boxed\s*\{((?:[^{}]|\{[^{}]*\})*)\}")
+# The instruction's placeholder copied verbatim ("Final answer: <number>."): not an answer, skip it.
+PLACEHOLDER = re.compile(r"^[\s*_]*<\s*number\s*>[\s*_.]*$", re.I)
 
 
 def as_number(text):
@@ -31,7 +34,7 @@ def as_number(text):
 
 def grade_answer(generated_text, reference):
     """Grade one model answer. Pass only the newly generated text, not the question."""
-    labels = list(LABEL.finditer(generated_text))
+    labels = [m for m in LABEL.finditer(generated_text) if not PLACEHOLDER.match(m.group(1))]
 
     if labels:
         last = labels[-1]
