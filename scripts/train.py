@@ -5,27 +5,22 @@ One script for all three methods, so every shared setting is identical
 
 Usage (VM, venv active, repo root):
     python scripts/train.py --method qlora --lr 2e-4
-Pilot (first 20 updates on the real training data, to measure step time and peak memory):
-    python scripts/train.py --method qlora --lr 2e-4 --max-steps 20
-No checkpoints are saved yet.
+Pilot (first 20 updates, then save, reload and check the reloaded model matches):
+    python scripts/train.py --method qlora --lr 2e-4 --max-steps 20 --check-reload
+Checkpoints: checkpoints/<method>_lr<lr>_s<seed>/step<N>/ (git-ignored; copy to the bucket).
 """
 import argparse
+import gc
 import time
 
 import torch
-from transformers import BitsAndBytesConfig
-from nemo_automodel import NeMoAutoModelForCausalLM
-from nemo_automodel.components._peft.lora import PeftConfig
 
 from team11 import formatting
-from team11.training import METHODS, TrainConfig, example_order, lr_multiplier, total_steps
+from team11.modeling import load_checkpoint, load_model, save_checkpoint
+from team11.training import (METHODS, TrainConfig, checkpoint_steps, example_order,
+                             lr_multiplier, total_steps)
 
 GB = 1e9  # decimal GB, as in HW3
-# Same model flags for every method (decisions.md, Nov 25).
-SHARED = dict(
-    revision=formatting.MODEL_REVISION, force_hf=True, attn_implementation="sdpa",
-    use_liger_kernel=False, use_sdpa_patching=False,
-)
 
 
 def parse_args():
@@ -36,40 +31,12 @@ def parse_args():
     p.add_argument("--epochs", type=float, default=1.0, help="fractions allowed, e.g. 0.33 for the LR sweep")
     p.add_argument("--train-file", default="data/gsm8k_prepared/train.jsonl")
     p.add_argument("--max-steps", type=int, default=None, help="stop early (pilots only)")
+    p.add_argument("--out-dir", default="checkpoints")
+    p.add_argument("--check-reload", action="store_true", help="after training, reload the last checkpoint and compare")
     args = p.parse_args()
     cfg = TrainConfig(method=args.method, lr=args.lr, seed=args.seed, epochs=args.epochs,
                       extra={"train_file": args.train_file, "max_steps": args.max_steps})
-    return cfg
-
-
-def load_model(cfg):
-    """Load Qwen3-0.6B for one method, following the precision rule:
-    trainable weights fp32, frozen weights bf16 (QLoRA: 4-bit NF4), compute in bf16 autocast."""
-    kwargs = dict(SHARED)
-    if cfg.method == "full":
-        kwargs["dtype"] = torch.float32  # every weight is trainable, so every weight is fp32
-    else:
-        kwargs["dtype"] = torch.bfloat16  # frozen base
-        kwargs["peft_config"] = PeftConfig(
-            target_modules=[f"*.{name}" for name in cfg.lora_targets],
-            dim=cfg.lora_rank, alpha=cfg.lora_alpha, dropout=0.0,
-            lora_dtype=torch.float32, use_memory_efficient_lora=False, use_triton=False,
-        )
-    if cfg.method == "qlora":
-        kwargs["quantization_config"] = BitsAndBytesConfig(
-            load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=torch.bfloat16, bnb_4bit_quant_storage=torch.bfloat16,
-        )
-
-    model = NeMoAutoModelForCausalLM.from_pretrained(formatting.MODEL_ID, **kwargs)
-    if next(model.parameters()).device.type != "cuda":
-        model = model.to("cuda")  # bitsandbytes quantizes when weights move to the GPU
-    model.config.use_cache = False  # the KV cache is only useful for generation
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
-    for p in model.parameters():  # precision rule, enforced whatever the loader did
-        if p.requires_grad:
-            p.data = p.data.float()
-    return model
+    return cfg, args
 
 
 def describe(model):
@@ -84,7 +51,7 @@ def describe(model):
     print(f"weights on GPU: {torch.cuda.memory_allocated() / GB:.2f} GB")
 
 
-def train(model, cfg, tokenizer):
+def train(model, cfg, tokenizer, run_dir):
     """Our own loop (HW3 style): AdamW, warm-up + linear decay, gradient accumulation, clipping."""
     rows = formatting.load_jsonl(formatting.find_repo_root() / cfg.extra["train_file"])
     examples = [formatting.encode_training_row(tokenizer, row) for row in rows]
@@ -93,6 +60,8 @@ def train(model, cfg, tokenizer):
     n_steps = total_steps(len(examples), cfg)
     if cfg.extra["max_steps"]:
         n_steps = min(n_steps, cfg.extra["max_steps"])
+    save_at = checkpoint_steps(n_steps, cfg.checkpoints)
+    print(f"{n_steps} updates; checkpoints after updates {save_at}")
     accum = cfg.batch_size // cfg.micro_batch
     pad_id = formatting.pad_token_id(tokenizer)
 
@@ -104,6 +73,7 @@ def train(model, cfg, tokenizer):
     model.train()
     torch.cuda.reset_peak_memory_stats()  # peak memory = training only, as in HW3
     start = time.time()
+    save_seconds = 0.0  # time spent saving, excluded from training time
     for step in range(n_steps):
         batch_ids = order[step * cfg.batch_size:(step + 1) * cfg.batch_size]
         step_loss = 0.0
@@ -122,20 +92,57 @@ def train(model, cfg, tokenizer):
         optimizer.zero_grad(set_to_none=True)
         print(f"step {step + 1}/{n_steps}  loss {step_loss:.4f}  grad_norm {grad_norm:.3f}  "
               f"lr {lr:.2e}  {time.time() - start:.0f}s", flush=True)
+        if step + 1 in save_at:
+            t = time.time()
+            save_checkpoint(model, cfg, step + 1, run_dir / f"step{step + 1}")
+            save_seconds += time.time() - t
+            print(f"  saved {run_dir / f'step{step + 1}'} ({time.time() - t:.1f}s)", flush=True)
 
     torch.cuda.synchronize()
-    seconds = time.time() - start
-    print(f"done: {n_steps} steps in {seconds:.0f}s ({seconds / n_steps:.2f} s/step), "
+    seconds = time.time() - start - save_seconds
+    print(f"done: {n_steps} steps in {seconds:.0f}s ({seconds / n_steps:.2f} s/step, saving excluded), "
           f"peak GPU memory {torch.cuda.max_memory_allocated() / GB:.2f} GB")
+    return n_steps
+
+
+@torch.no_grad()
+def logits_on_fixed_batch(model, tokenizer):
+    """Logits on 4 fixed validation examples, to compare a model with its reloaded copy."""
+    rows = formatting.load_jsonl(formatting.find_repo_root() / "data/gsm8k_prepared/pilot/validation_8.jsonl")[:4]
+    batch = formatting.make_batch([formatting.encode_training_row(tokenizer, r) for r in rows],
+                                  formatting.pad_token_id(tokenizer))
+    batch = {k: v.to("cuda") for k, v in batch.items()}
+    model.eval()
+    with torch.autocast("cuda", dtype=torch.bfloat16):
+        logits = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]).logits
+    return logits.float()[batch["attention_mask"].bool()].cpu()
+
+
+def check_reload(model, tokenizer, folder):
+    """Reload a checkpoint into a fresh model; its logits must match the trained model's."""
+    before = logits_on_fixed_batch(model, tokenizer)
+    gc.collect()
+    torch.cuda.empty_cache()  # the trained model stays loaded; both fit easily at 0.6B
+    reloaded, _, _ = load_checkpoint(folder)
+    after = logits_on_fixed_batch(reloaded, tokenizer)
+    diff = (before - after).abs().max().item()
+    same_argmax = (before.argmax(-1) == after.argmax(-1)).float().mean().item()
+    print(f"reload check ({folder}): max |logit diff| {diff:.2e}, same top token {100 * same_argmax:.1f}%")
+    assert same_argmax > 0.999, "reloaded model does not match the trained model"
+    print("RELOAD CHECK PASSED")
 
 
 def main():
-    cfg = parse_args()
+    cfg, args = parse_args()
     print(cfg.to_dict())
+    run_dir = formatting.find_repo_root() / args.out_dir / f"{cfg.method}_lr{cfg.lr:g}_s{cfg.seed}"
     torch.manual_seed(cfg.seed)  # LoRA's A matrices are initialised randomly, so the seed matters at load time
     model = load_model(cfg)
     describe(model)
-    train(model, cfg, formatting.load_tokenizer())
+    tokenizer = formatting.load_tokenizer()
+    n_steps = train(model, cfg, tokenizer, run_dir)
+    if args.check_reload:
+        check_reload(model, tokenizer, run_dir / f"step{n_steps}")
 
 
 if __name__ == "__main__":
