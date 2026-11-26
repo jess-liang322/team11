@@ -1,0 +1,39 @@
+{
+  "name": "base-bf16",
+  "split": "test",
+  "n": 1319,
+  "accuracy": 0.5648218347232752,
+  "ci95": [
+    0.5382865807429871,
+    0.5913570887035633
+  ],
+  "status_counts": {
+    "labeled": 1291,
+    "fallback": 17,
+    "unparsed": 8,
+    "boxed": 3
+  },
+  "accuracy_by_status": {
+    "labeled": 0.5770720371804803,
+    "fallback": 0.0,
+    "unparsed": 0.0,
+    "boxed": 0.0
+  },
+  "truncated": 17,
+  "mean_new_tokens": 190.63532979529947,
+  "seconds": 921.5773754119873,
+  "tokens_per_s": 272.84523981243706,
+  "questions_per_s": 1.4312417331321166,
+  "peak_gpu_gb": 12.907435008,
+  "gpu": "NVIDIA L4",
+  "settings": {
+    "batch_size": 128,
+    "max_new_tokens": 512,
+    "decoding": "greedy",
+    "limit": null
+  },
+  "eval_git_commit": "263812d3c2b2dc7b5acf181a7b0e2ff94492ad04",
+  "source": {
+    "baseline": "bf16"
+  }
+}
