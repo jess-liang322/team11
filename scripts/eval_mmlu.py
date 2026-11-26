@@ -18,6 +18,7 @@ import torch
 
 from team11 import formatting, mmlu
 from team11.modeling import git_commit, load_for_eval
+from team11.runlog import log_run, source_fields
 from team11.stats import bootstrap_ci
 
 GB = 1e9
@@ -89,6 +90,11 @@ def main():
     print(f"mean probability on A-D: {summary['mean_letter_mass']:.3f}")
     print(f"{seconds:.0f}s, {summary['prompt_tokens_per_s']:.0f} prompt tokens/s, peak GPU {summary['peak_gpu_gb']:.2f} GB")
     print(f"saved {out}")
+    log_run(f"eval-mmlu-{name}", "eval_mmlu", seconds, **source_fields(info),
+            n_eval=len(graded), gpu=summary["gpu"], peak_gpu_gb=round(summary["peak_gpu_gb"], 2),
+            result=f"{100 * acc:.1f}% [{100 * lo:.1f}-{100 * hi:.1f}]",
+            notes=f"{args.shots}-shot log-likelihood; batch {args.batch_size}; "
+                  f"letter mass {summary['mean_letter_mass']:.3f}; macro {100 * summary['macro_accuracy']:.1f}%")
 
 
 if __name__ == "__main__":

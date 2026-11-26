@@ -17,6 +17,7 @@ import torch
 
 from team11 import formatting
 from team11.modeling import load_checkpoint, load_model, save_checkpoint
+from team11.runlog import log_run
 from team11.training import (METHODS, TrainConfig, checkpoint_steps, example_order,
                              lr_multiplier, run_name, total_steps)
 
@@ -74,6 +75,7 @@ def train(model, cfg, tokenizer, run_dir):
     torch.cuda.reset_peak_memory_stats()  # peak memory = training only, as in HW3
     start = time.time()
     save_seconds = 0.0  # time spent saving, excluded from training time
+    losses = []
     for step in range(n_steps):
         batch_ids = order[step * cfg.batch_size:(step + 1) * cfg.batch_size]
         step_loss = 0.0
@@ -85,6 +87,7 @@ def train(model, cfg, tokenizer, run_dir):
                 loss = model(**batch).loss / accum
             loss.backward()
             step_loss += loss.item()
+        losses.append(step_loss)
         grad_norm = torch.nn.utils.clip_grad_norm_(params, cfg.grad_clip)
         lr = schedule.get_last_lr()[0]  # the LR this update uses
         optimizer.step()
@@ -100,9 +103,11 @@ def train(model, cfg, tokenizer, run_dir):
 
     torch.cuda.synchronize()
     seconds = time.time() - start - save_seconds
+    peak = torch.cuda.max_memory_allocated() / GB
     print(f"done: {n_steps} steps in {seconds:.0f}s ({seconds / n_steps:.2f} s/step, saving excluded), "
-          f"peak GPU memory {torch.cuda.max_memory_allocated() / GB:.2f} GB")
-    return n_steps
+          f"peak GPU memory {peak:.2f} GB")
+    return {"n_steps": n_steps, "seconds": seconds, "peak_gb": peak,
+            "final_loss": sum(losses[-20:]) / len(losses[-20:])}
 
 
 @torch.no_grad()
@@ -140,9 +145,16 @@ def main():
     model = load_model(cfg)
     describe(model)
     tokenizer = formatting.load_tokenizer()
-    n_steps = train(model, cfg, tokenizer, run_dir)
+    stats = train(model, cfg, tokenizer, run_dir)
+    n_steps = stats["n_steps"]
     if args.check_reload:
         check_reload(model, tokenizer, run_dir / f"step{n_steps}")
+    log_run(run_dir.name, "train_pilot" if cfg.extra["max_steps"] else "train", stats["seconds"],
+            method=cfg.method, model=formatting.MODEL_ID.split("/")[-1], lr=f"{cfg.lr:g}", seed=cfg.seed,
+            updates=n_steps, gpu=torch.cuda.get_device_name(), s_per_update=round(stats["seconds"] / n_steps, 2),
+            peak_gpu_gb=round(stats["peak_gb"], 2), result=f"mean loss last 20 updates {stats['final_loss']:.3f}",
+            notes=f"epochs {cfg.epochs:g}; training time only (load and saving excluded)"
+                  + ("; reload check passed" if args.check_reload else ""))
 
 
 if __name__ == "__main__":

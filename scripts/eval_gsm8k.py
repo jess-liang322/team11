@@ -22,6 +22,7 @@ import torch
 from team11 import formatting
 from team11.grading import grade_answer
 from team11.modeling import git_commit, load_for_eval
+from team11.runlog import log_run, source_fields
 from team11.stats import bootstrap_ci
 
 GB = 1e9
@@ -122,6 +123,11 @@ def main():
     print(f"parse status: {summary['status_counts']}; truncated at {args.max_new_tokens} tokens: {summary['truncated']}")
     print(f"{seconds:.0f}s, {summary['tokens_per_s']:.0f} new tokens/s, peak GPU {summary['peak_gpu_gb']:.2f} GB")
     print(f"saved {out}")
+    log_run(f"eval-gsm8k-{name}-{args.split}", "eval_gsm8k", seconds, **source_fields(info),
+            n_eval=len(graded), gpu=summary["gpu"], peak_gpu_gb=round(summary["peak_gpu_gb"], 2),
+            result=f"{100 * acc:.1f}% [{100 * lo:.1f}-{100 * hi:.1f}]",
+            notes=f"batch {args.batch_size}; {summary['tokens_per_s']:.0f} new tokens/s; "
+                  f"{summary['truncated']} truncated; parse {summary['status_counts']}")
 
 
 if __name__ == "__main__":
