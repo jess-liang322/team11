@@ -164,7 +164,7 @@ tests/             test_grading.py, test_formatting.py, test_data.py (data tests
 3. Short README matching this file and `docs/decisions.md`; commit + push (branch `kira-qlora`); open PR. Done Nov 25 except the PR.
 4. Workstream leads: the team has assigned them; don't track roles in docs/decisions.md.
 5. ~~VM: create, environment, checks, pytest.~~ Done Nov 25. Still to do: the shared bucket; upload `gsm8k_prepared/`.
-6. `scripts/train.py --method full|lora|qlora` (from the pilot code); pilots for all three on the L4 by Fri Nov 27; baselines.
+6. ~~`scripts/train.py --method full|lora|qlora`; pilots for all three on the L4.~~ Done Nov 26: NeMo gate passed (see docs/decisions.md). Still to do: baselines (need the GSM8K/MMLU eval scripts).
 7. Scripts: GSM8K eval (greedy, uses `grading.py`, logs parse status), MMLU via lm-evaluation-harness (log-likelihood), peak-memory logging, paired bootstrap. (MMLU by generation is stretch.)
 
 ## Key references
