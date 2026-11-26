@@ -14,6 +14,13 @@ from team11.grading import grade_answer
     ("Final answer: 7\nWait.\nFinal answer: 9", "9", (True, "labeled")),
     ("Final answer: -4", "-4", (True, "labeled")),
     ("Final answer: 30", "3", (False, "labeled")),
+    # Real untrained Qwen3-0.6B (4-bit) outputs, Nov 26: empty label line, answer in \boxed{} below.
+    ("### Final answer:\n\n$$\n\\boxed{\\text{Final answer: 42}}\n$$", "42", (True, "labeled")),
+    ("### Final answer:\n\n$$\n\\boxed{\\text{Final answer: 12.90}}\n$$", "12.9", (True, "labeled")),
+    ("### Final Answer:\n\n$$\n\\boxed{800}\n$$", "600", (False, "labeled")),
+    # No label: last \boxed{} first (status "boxed"), even if numbers follow it.
+    ("So the total is \\boxed{56}. Check: 2 + 2 = 4", "56", (True, "boxed")),
+    ("The total is \\boxed{\\$300}.", "300", (True, "boxed")),
     # No label: last standalone number, recorded as a fallback.
     ("I started with 5. There are 3 left.", "3.0", (True, "fallback")),
     # Nothing readable.
