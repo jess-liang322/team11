@@ -5,9 +5,12 @@ One script for all three methods, so every shared setting is identical
 
 Usage (VM, venv active, repo root):
     python scripts/train.py --method qlora --lr 2e-4
-Piece 1 of the script: parse arguments, load the model, print a summary. No training yet.
+Pilot (first 20 updates on the real training data, to measure step time and peak memory):
+    python scripts/train.py --method qlora --lr 2e-4 --max-steps 20
+No checkpoints are saved yet.
 """
 import argparse
+import time
 
 import torch
 from transformers import BitsAndBytesConfig
@@ -15,7 +18,7 @@ from nemo_automodel import NeMoAutoModelForCausalLM
 from nemo_automodel.components._peft.lora import PeftConfig
 
 from team11 import formatting
-from team11.training import METHODS, TrainConfig
+from team11.training import METHODS, TrainConfig, example_order, lr_multiplier, total_steps
 
 GB = 1e9  # decimal GB, as in HW3
 # Same model flags for every method (decisions.md, Nov 25).
@@ -31,8 +34,12 @@ def parse_args():
     p.add_argument("--lr", type=float, required=True, help="peak learning rate (tuned per method)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--epochs", type=float, default=1.0, help="fractions allowed, e.g. 0.33 for the LR sweep")
+    p.add_argument("--train-file", default="data/gsm8k_prepared/train.jsonl")
+    p.add_argument("--max-steps", type=int, default=None, help="stop early (pilots only)")
     args = p.parse_args()
-    return TrainConfig(method=args.method, lr=args.lr, seed=args.seed, epochs=args.epochs)
+    cfg = TrainConfig(method=args.method, lr=args.lr, seed=args.seed, epochs=args.epochs,
+                      extra={"train_file": args.train_file, "max_steps": args.max_steps})
+    return cfg
 
 
 def load_model(cfg):
@@ -77,12 +84,58 @@ def describe(model):
     print(f"weights on GPU: {torch.cuda.memory_allocated() / GB:.2f} GB")
 
 
+def train(model, cfg, tokenizer):
+    """Our own loop (HW3 style): AdamW, warm-up + linear decay, gradient accumulation, clipping."""
+    rows = formatting.load_jsonl(formatting.find_repo_root() / cfg.extra["train_file"])
+    examples = [formatting.encode_training_row(tokenizer, row) for row in rows]
+    assert max(len(e["input_ids"]) for e in examples) <= cfg.max_length, "example longer than max_length"
+    order = example_order(len(examples), cfg.epochs, cfg.seed)
+    n_steps = total_steps(len(examples), cfg)
+    if cfg.extra["max_steps"]:
+        n_steps = min(n_steps, cfg.extra["max_steps"])
+    accum = cfg.batch_size // cfg.micro_batch
+    pad_id = formatting.pad_token_id(tokenizer)
+
+    params = [p for p in model.parameters() if p.requires_grad]
+    optimizer = torch.optim.AdamW(params, lr=cfg.lr, weight_decay=cfg.weight_decay)
+    schedule = torch.optim.lr_scheduler.LambdaLR(
+        optimizer, lambda s: lr_multiplier(s, n_steps, cfg.warmup_steps))
+
+    model.train()
+    torch.cuda.reset_peak_memory_stats()  # peak memory = training only, as in HW3
+    start = time.time()
+    for step in range(n_steps):
+        batch_ids = order[step * cfg.batch_size:(step + 1) * cfg.batch_size]
+        step_loss = 0.0
+        for i in range(accum):  # 4 micro-batches of 4 examples = one update of 16
+            micro = batch_ids[i * cfg.micro_batch:(i + 1) * cfg.micro_batch]
+            batch = formatting.make_batch([examples[j] for j in micro], pad_id)
+            batch = {k: v.to("cuda") for k, v in batch.items()}
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                loss = model(**batch).loss / accum
+            loss.backward()
+            step_loss += loss.item()
+        grad_norm = torch.nn.utils.clip_grad_norm_(params, cfg.grad_clip)
+        lr = schedule.get_last_lr()[0]  # the LR this update uses
+        optimizer.step()
+        schedule.step()
+        optimizer.zero_grad(set_to_none=True)
+        print(f"step {step + 1}/{n_steps}  loss {step_loss:.4f}  grad_norm {grad_norm:.3f}  "
+              f"lr {lr:.2e}  {time.time() - start:.0f}s", flush=True)
+
+    torch.cuda.synchronize()
+    seconds = time.time() - start
+    print(f"done: {n_steps} steps in {seconds:.0f}s ({seconds / n_steps:.2f} s/step), "
+          f"peak GPU memory {torch.cuda.max_memory_allocated() / GB:.2f} GB")
+
+
 def main():
     cfg = parse_args()
     print(cfg.to_dict())
     torch.manual_seed(cfg.seed)  # LoRA's A matrices are initialised randomly, so the seed matters at load time
     model = load_model(cfg)
     describe(model)
+    train(model, cfg, formatting.load_tokenizer())
 
 
 if __name__ == "__main__":
