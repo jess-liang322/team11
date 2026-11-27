@@ -53,7 +53,8 @@ def describe(model):
 
 
 def train(model, cfg, tokenizer, run_dir):
-    """Our own loop (HW3 style): AdamW, warm-up + linear decay, gradient accumulation, clipping."""
+    """Our own loop (HW3 style): AdamW, warm-up + linear decay, gradient accumulation, clipping.
+    run_dir=None trains without saving checkpoints (memory runs: 1.7B full FT would be ~7 GB each)."""
     rows = formatting.load_jsonl(formatting.find_repo_root() / cfg.extra["train_file"])
     examples = [formatting.encode_training_row(tokenizer, row) for row in rows]
     assert max(len(e["input_ids"]) for e in examples) <= cfg.max_length, "example longer than max_length"
@@ -61,8 +62,8 @@ def train(model, cfg, tokenizer, run_dir):
     n_steps = total_steps(len(examples), cfg)
     if cfg.extra["max_steps"]:
         n_steps = min(n_steps, cfg.extra["max_steps"])
-    save_at = checkpoint_steps(n_steps, cfg.checkpoints)
-    print(f"{n_steps} updates; checkpoints after updates {save_at}")
+    save_at = checkpoint_steps(n_steps, cfg.checkpoints) if run_dir is not None else []
+    print(f"{n_steps} updates; checkpoints after updates {save_at or 'none'}")
     accum = cfg.batch_size // cfg.micro_batch
     pad_id = formatting.pad_token_id(tokenizer)
 
