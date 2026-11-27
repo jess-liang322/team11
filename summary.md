@@ -1,6 +1,6 @@
-# CLAUDE.md: Team 11, COMS 4995 Project 9
+# summary.md: Team 11, COMS 4995 Project 9
 
-Context for Claude Code. Put this file in the repo root (`team11/CLAUDE.md`).
+Project summary and current status (renamed from CLAUDE.md on Nov 27). Claude Code does not load this file automatically: tell a new session to read `summary.md` first.
 
 ## How to work with me
 - This is my team's **first** fine-tuning project. The concepts and tools (GCP, NeMo, LoRA, Git) are new to us.
@@ -135,9 +135,9 @@ Use `tmux` on the VM so jobs survive disconnects. Save checkpoints to the bucket
 - Spending tracked in `results/runs.csv` (one row per run).
 
 ## Repo layout
-Exists now: `CLAUDE.md`, `README.md`, `.gitignore`, `pyproject.toml`, `requirements.txt`, `notebooks/`, `src/team11/`, `tests/`, `docs/decisions.md`. Everything else is planned.
+Exists now: `summary.md`, `README.md`, `.gitignore`, `pyproject.toml`, `requirements.txt`, `notebooks/`, `src/team11/`, `tests/`, `docs/decisions.md`. Everything else is planned.
 ```
-CLAUDE.md          this file
+summary.md         this file
 README.md          overview, setup, (TODO) reproduction commands
 .gitignore         excludes data/, checkpoints/, weights, .env, venvs
 pyproject.toml     makes `team11` importable (`pip install -e .`); no dependencies on purpose

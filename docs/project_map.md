@@ -50,4 +50,4 @@ All GPU commands run on the VM, inside `tmux`, with the venv active and from the
 ## Where things are written down
 - `docs/decisions.md`: every decision and **why**. Read this before changing a setting.
 - `results/runs.csv`: one row per run, with time, memory and dollars. Rows are added only from the VM.
-- `CLAUDE.md`: the project summary and current status.
+- `summary.md`: the project summary and current status.
