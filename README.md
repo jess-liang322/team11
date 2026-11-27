@@ -30,13 +30,15 @@ Workstreams: data preparation · full fine-tuning · LoRA/QLoRA implementation �
 
 ## What to run
 
+New to the repo? Start with [docs/project_map.md](docs/project_map.md): how each file maps to HW3 Part 2, and which command produces which result.
+
 | Step | What | GPU? | Where |
 |---|---|---|---|
 | 1 | `notebooks/01_data_prep.ipynb`: download GSM8K, make splits, check grader, lengths, loss mask, chat-template match; writes `data/gsm8k_prepared/` | **No** | Your laptop |
 | 2 | `pytest tests/`: grader rules, data hashes, chat-template prefix check, loss mask | **No** | Laptop and VM |
 | 3 | `notebooks/02_nemo_pilot.ipynb`: 10 LoRA updates on 32 examples, save/reload, answer 8 questions | **Yes** | Colab or VM |
-| 4 | `scripts/train.py --method full\|lora\|qlora` (TODO, by Nov 27) | **Yes** (L4) | VM |
-| 5 | GSM8K eval, MMLU eval, memory runs, bootstrap CIs, plot (TODO) | Eval: yes · stats/plot: no | VM / laptop |
+| 4 | `scripts/train.py --method full\|lora\|qlora`; `scripts/sweep.py` for the LR sweep | **Yes** (L4) | VM |
+| 5 | `eval_gsm8k.py`, `eval_mmlu.py`, `eval_all.py`, `memory_run.py` (see the project map); plot (TODO) | Eval: yes · stats/plot: no | VM / laptop |
 
 ### Laptop setup (Mac, no GPU)
 ```bash
