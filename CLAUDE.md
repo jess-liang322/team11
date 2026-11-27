@@ -161,12 +161,12 @@ tests/             test_grading.py, test_formatting.py, test_data.py (data tests
 ## Immediate next tasks
 1. ~~Split the notebook; relax the grader; add the chat-template prefix check; LoRA on all linear layers.~~ Done Nov 25.
 2. ~~Move shared code into `src/team11/`; tests; `requirements.txt`.~~ Done Nov 25.
-3. ~~README; commit + push; open PR.~~ PR #1 (`kira-qlora` → `main`) is open with an updated description (Nov 26). PR #2 = Nikolaj's `add-grading`; its `\boxed` idea is merged into the shared grader; asked him to review #1 and close #2. README reproduction commands still TODO.
+3. ~~README; commit + push; open PR.~~ PR #1 (`kira-qlora` → `main`) **merged by Nikolaj Nov 27**. New work goes on branch `kira-lr-sweep` (from the updated `main`); the VM should switch to it too. PR #2 = Nikolaj's `add-grading`; its `\boxed` idea is merged into the shared grader; confirm it's closed. README reproduction commands still TODO.
 4. Workstream leads: the team has assigned them; don't track roles in docs/decisions.md.
 5. ~~VM: create, environment, checks, pytest.~~ Done Nov 25. Still to do: the shared bucket; upload `gsm8k_prepared/`.
 6. ~~`scripts/train.py`; pilots for all three on the L4.~~ Done Nov 26: NeMo gate passed.
 7. ~~Scripts: GSM8K eval, MMLU (log-likelihood, harness format, own scorer), paired bootstrap, run logging.~~ Done Nov 26: `eval_gsm8k.py`, `eval_mmlu.py`, `regrade_gsm8k.py`, `sweep.py`, `team11.stats`, `team11.runlog` (every finished run appends to `results/runs.csv`; add rows only from the VM). GSM8K test baselines done: bf16 56.5%, 4-bit 41.5% (paired +15.0 [12.3, 17.7]).
-8. **Next (Kira, QLoRA/LoRA):** when the VM starts: `git pull`, rerun `python scripts/sweep.py --method qlora --lrs 1e-4 2e-4 4e-4 && python scripts/sweep.py --method lora --lrs 1e-4 2e-4 4e-4` (resumable); MMLU quick check (`eval_mmlu.py --baseline bf16 --limit 500`), then full bf16 + 4bit MMLU baselines; then seeds 1–2 at the best LRs; evaluate all checkpoints. Still to write: `memory_run.py` (Qwen3-1.7B, point 6), an evaluate-all-checkpoints script; one-time MMLU check against the real lm-eval harness.
+8. **Next (Kira, QLoRA/LoRA):** when the VM starts: `git fetch && git checkout kira-lr-sweep`, rerun `python scripts/sweep.py --method qlora --lrs 1e-4 2e-4 4e-4 && python scripts/sweep.py --method lora --lrs 1e-4 2e-4 4e-4` (resumable); MMLU quick check (`eval_mmlu.py --baseline bf16 --limit 500`), then full bf16 + 4bit MMLU baselines; then seeds 1–2 at the best LRs; evaluate all checkpoints. Still to write: `memory_run.py` (Qwen3-1.7B, point 6), an evaluate-all-checkpoints script; one-time MMLU check against the real lm-eval harness.
 
 ## Key references
 - Hu et al. 2021, LoRA · Dettmers et al. 2023, QLoRA · Biderman et al. 2024, *LoRA Learns Less and Forgets Less* (TMLR) · Thinking Machines 2025, *LoRA Without Regret*
