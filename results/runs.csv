@@ -1,0 +1,7 @@
+date,member,run_id,kind,method,model,lr,seed,updates,n_eval,gpu,provisioning,usd_per_hour,seconds,s_per_update,peak_gpu_gb,usd,git_commit,result,notes
+2026-11-26,kj2719,pilot-qlora-lr2e-4-s0,train_pilot,qlora,Qwen3-0.6B,2e-4,0,20,,L4,spot,0.28,47,2.34,3.62,0.004,bc98a06,reload check exact (max logit diff 0),training time only (excludes ~15 s model load); 5 checkpoints
+2026-11-26,kj2719,pilot-lora-lr2e-4-s0,train_pilot,lora,Qwen3-0.6B,2e-4,0,20,,L4,spot,0.28,37,1.86,4.28,0.003,bc98a06,reload check exact (max logit diff 0),training time only (excludes ~15 s model load); 5 checkpoints
+2026-11-26,kj2719,pilot-full-lr1e-5-s0,train_pilot,full,Qwen3-0.6B,1e-5,0,20,,L4,spot,0.28,33,1.63,13.32,0.003,bc98a06,reload check exact (max logit diff 0),training time only; each full-FT checkpoint ~2.4 GB and ~10 s to save
+2026-11-26,kj2719,eval-gsm8k-base-4bit-val50,eval_gsm8k,qlora,Qwen3-0.6B (4-bit NF4),,,,50,L4,spot,0.28,99,,3.35,0.008,802ac6b,44.0% [30.0-58.0] after regrade (28.0% before grader fix),quick check; batch 32 (later runs use 128)
+2026-11-26,kj2719,eval-gsm8k-base-4bit-test,eval_gsm8k,qlora,Qwen3-0.6B (4-bit NF4),,,,1319,L4,spot,0.28,964,,12.25,0.075,263812d,41.5% [38.9-44.1],batch 128; 279 new tokens/s; 23 truncated at 512 tokens
+2026-11-26,kj2719,eval-gsm8k-base-bf16-test,eval_gsm8k,lora,Qwen3-0.6B (bf16),,,,1319,L4,spot,0.28,922,,12.91,0.072,263812d,56.5% [53.8-59.1],batch 128; 273 new tokens/s; 17 truncated at 512 tokens

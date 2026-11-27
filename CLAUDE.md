@@ -4,16 +4,21 @@ Context for Claude Code. Put this file in the repo root (`team11/CLAUDE.md`).
 
 ## How to work with me
 - This is my team's **first** fine-tuning project. The concepts and tools (GCP, NeMo, LoRA, Git) are new to us.
-- Explain what each step does and why, in plain language, before or while doing it. Go one step at a time and wait for my output when a step runs on GCP.
-- Prefer simple, reliable approaches over clever ones. We have two weeks.
+- **Explain why before how.** Say why a step is needed, then what it does, in plain language.
+- **One small step at a time.** Wait for my output when a step runs on GCP.
+- **Don't write large amounts of code at once.** Small pieces I can read and check.
+- Prefer simple, reliable approaches over clever ones. We have **about one week** (results freeze Dec 4), not two.
 - Never commit data, checkpoints, model weights, tokens or keys. Large files go to the shared Cloud Storage bucket.
 
 ## The project in one paragraph
-COMS 4995 Foundation Model Engineering (Columbia, Prof. Riccardo Miotto), group project idea #9: **"Full fine-tuning vs. LoRA vs. QLoRA, and what is forgotten."** We fine-tune **Qwen3-0.6B** (thinking mode off) on **GSM8K** three ways and compare **learning** (GSM8K test accuracy), **forgetting** (MMLU accuracy change, scored by log-likelihood) and **cost** (peak GPU memory, training time, dollars). Training uses **NVIDIA NeMo AutoModel** on one **NVIDIA L4 (24 GB)** on GCP.
+COMS 4995 Foundation Model Engineering (Columbia, Prof. Riccardo Miotto), group project idea #9: **"Full fine-tuning vs. LoRA vs. QLoRA, and what is forgotten."** We fine-tune **Qwen3-0.6B** (thinking mode off) on **GSM8K** three ways and compare **learning** (GSM8K test accuracy), **forgetting** (MMLU accuracy change, scored by log-likelihood) and **cost** (peak GPU memory, training time, dollars). Training uses NVIDIA NeMo AutoModel's model class (`NeMoAutoModelForCausalLM`) with **our own training loop and tokenization** (not NeMo's YAML recipes) on one **NVIDIA L4 (24 GB)** on GCP.
+
+## Motivation
+"LoRA Without Regret" (Schulman / Thinking Machines, Sep 2025) reports that LoRA's optimal learning rate is about 10× full fine-tuning's, and that LoRA matches full fine-tuning on small-to-medium datasets that don't exceed its capacity (GSM8K, ~7K examples, likely qualifies). It did not measure forgetting, did not test QLoRA, and the smallest model it explicitly reports is about 1B. Biderman et al. 2024 (Llama-2-7B) found LoRA learns less and forgets less overall, but on math instruction tuning high-rank LoRA nearly closes the learning gap and forgets nearly as much as full FT. Their forgetting metric was HellaSwag/WinoGrande/ARC, not MMLU. We test all three methods on a sub-1B model, with per-method learning rates, and measure both learning and forgetting.
 
 ## Team (5 members; each has $100 GCP credits)
 Candis Wu (cw3817), Nikolaj Kim (nkk2133), Kira Jackson (kj2719), Srinidhi Sathish (ss6340), Jiasong Liang (jl7650).
-Workstreams (each person leads one; **names not yet assigned**, which the professor asked for): data preparation, full fine-tuning, LoRA/QLoRA implementation, benchmark evaluation, resource measurement and analysis.
+Workstreams (each person leads one; the team has assigned them, not tracked in the repo; Kira leads LoRA/QLoRA; name all leads in the slides/report, as the professor asked): data preparation, full fine-tuning, LoRA/QLoRA implementation, benchmark evaluation, resource measurement and analysis.
 TA: Prabakaran Chandran.
 
 ## Deadlines
@@ -37,7 +42,17 @@ TA: Prabakaran Chandran.
 | Nov 16 | Professor feedback adopted (see below). Model switched to **Qwen3-0.6B**, thinking off |
 | Nov 19 | TA checkpoint meeting: suggested newer models, a domain dataset (e.g., MedCalc-Bench), NeMo, GitHub + Hugging Face orgs, a GCS bucket |
 | Nov 20 | Team emailed the TA: Qwen3-0.6B + **NeMo AutoModel** + **keep GSM8K** (MedCalc-Bench and MedMCQA were considered and rejected for timeline/experience). **TA replied "Good for me!"** Scope is locked. |
-| Nov 22 | Fallback rule: if NeMo isn't working for all three methods by **Tue Nov 24**, switch to Hugging Face Trainer + PEFT + bitsandbytes |
+| Nov 22 | Fallback rule: if NeMo isn't working for all three methods by Tue Nov 24, switch to Hugging Face Trainer + PEFT + bitsandbytes. *(Superseded Nov 25.)* |
+| Nov 25 | Use `NeMoAutoModelForCausalLM` with **our own training loop and our own `encode_training_row`**, not NeMo's YAML recipes. The pilot already works this way, and it avoids a tokenization mismatch |
+| Nov 25 | LoRA and QLoRA target **all linear layers** (`*_proj`), not only q_proj/v_proj. "LoRA Without Regret" found attention-only LoRA underperforms even at matched parameter count (the MLP layers matter most); Biderman et al. also recommend "All" modules |
+| Nov 25 | Grader takes the **first number on the last `Final answer:` line**, ignoring units. Also accepts markdown around the label (`**Final answer:** 18`) and the number on the next line if the label line is empty. A strict rule penalizes format, not math |
+| Nov 25 | New NeMo gate: full FT, LoRA and QLoRA pilots must run on the L4 by **Fri Nov 27**, or we switch to HF + PEFT. The Colab LoRA pilot (T4, fp16) passed; real runs use bf16 on the L4 |
+| Nov 25 | Extension: also score **MMLU by generation**, to separate format drift from real forgetting. Memory runs at Qwen3-1.7B (4B if time allows) |
+| Nov 25 | New timeline (one week left): see Timeline below |
+| Nov 25 | **Stretch goals only:** MMLU by generation and Qwen3-4B memory runs start only after the main runs finish (Dec 1). The core result doesn't need them |
+| Nov 25 | **One training script**, `scripts/train.py --method full\|lora\|qlora`, run in `tmux` on the VM (not notebooks). One script guarantees identical shared settings |
+| Nov 25 | **Precision rule (all methods):** trainable weights in fp32, frozen weights in bf16 (QLoRA: 4-bit NF4), compute in bf16 autocast. Pure-bf16 full FT would round away small updates at LR ~1e-5 and look like "learns less" |
+| Nov 25 | **Environment:** the `26.02` container reportedly ships nemo-automodel 0.3.x + transformers 5.0.0, not the 0.7.0 + 5.18.0 the pilot passed with. Use the pilot's versions on the VM (a newer container with 0.7.x, or pip-install 0.7.0 + 5.18.0 in `26.02`). Confirm on the VM; `pytest` there proves data/template/mask match the Mac. *(Superseded: VM uses a uv venv from `requirements-gpu.txt`, no container; see docs/decisions.md)* |
 
 ## Professor's feedback (must be addressed in the final work)
 1. Name who leads each of the five workstreams.
@@ -49,42 +64,48 @@ TA: Prabakaran Chandran.
 7. Define "close": e.g., **QLoRA within 2 points of LoRA, with the paired 95% CI on the difference inside ±2.** (With 1,319 test questions, the CI may be ~±2 wide; pool seeds, and report "inconclusive" if it doesn't fit.)
 
 ## Experiment plan
-- Methods: full fine-tuning, LoRA, QLoRA (4-bit NF4 base + bf16 LoRA adapters).
+- Methods: full fine-tuning, LoRA, QLoRA (4-bit NF4 base + bf16 LoRA adapters). LoRA/QLoRA target all linear layers (`*_proj`).
+- Training: `scripts/train.py --method full|lora|qlora`: `NeMoAutoModelForCausalLM` + our own loop + `encode_training_row` (loss on answer + `<|im_end|>` only). Trainable weights fp32, compute bf16 autocast. Same flags for all methods: `gradient_checkpointing_enable()` called by us, `use_liger_kernel=False`, `use_sdpa_patching=False`. Full FT = no `peft_config`; QLoRA = `peft_config` + `quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16, ...)`.
 - Keep identical across methods: model + revision, data files, max length **512**, batch size, gradient checkpointing, sequence packing on/off, epochs, checkpoint schedule. Only method-specific settings and the LR differ.
-- LR sweep: 3 methods × ~3 LRs × 1 seed, selected on `validation.jsonl`.
+- LR sweep: 3 methods × ~3 LRs × 1 seed, selected on `validation.jsonl`. Centre the LoRA/QLoRA sweep near 10× the full-FT LR, but treat 10× as a starting point, not a rule (Biderman's best ratio was 5–10× and depends on rank and α scaling). State our α convention (pilot: rank 16, α = 32 = 2r). Keep batch size moderate and identical across methods: LoRA is less tolerant of large batches.
 - Main runs: 3 methods × 3 seeds at the best LR, checkpoints at e.g. ¼, ½, 1, 2 epochs.
-- Evaluate every checkpoint: GSM8K test (greedy decoding, max_new_tokens ~512) + MMLU (log-likelihood; use the same chat-template setting for all models).
+- Evaluate every checkpoint: GSM8K test (greedy decoding, max_new_tokens ~512; grader takes the first number on the last `Final answer:` line) + MMLU (log-likelihood; use the same chat-template setting for all models).
+- *Stretch (after Dec 1 only):* MMLU **by generation** as well, to separate format drift from real forgetting.
 - Baselines: untrained Qwen3-0.6B (bf16) for full FT/LoRA; untrained **4-bit** Qwen3-0.6B for QLoRA (separates quantization damage from training effects).
 - Statistics: paired bootstrap 95% CIs on accuracy differences across test questions.
-- Memory-only runs at Qwen3-1.7B for all three methods (short runs, record peak memory + step time).
+- Memory-only runs at Qwen3-1.7B for all three methods (short runs, record peak memory + step time). *Stretch:* Qwen3-4B.
 - Rough budget: ~60 L4-hours (~$43 on-demand, less on Spot). Team cap $300 of $500.
 
 ## Known risks / checks
-- **Tokenization mismatch with NeMo (most important check this week).** NeMo applies the chat template itself (`answer_only_loss_mask: true` + `start_of_turn_token`). Its tokens/labels must match `src/team11/formatting.py::encode_training_row` for the same examples, including Qwen3's empty `<think>\n\n</think>\n\n` block in the prompt when thinking is off. Mismatch causes silent quality degradation.
-- **Baseline format failures on GSM8K.** The untrained model may write `Final answer: 18 eggs` or `\boxed{18}`, which the strict grader marks unparsed. Count labeled/fallback/unparsed on the baseline, read ~20 unparsed outputs, and consider a lenient mode or reporting strict + lenient. Otherwise "math gain" includes "format gain".
+- **Tokenization consistency.** We tokenize ourselves (`encode_training_row`), so NeMo's chat-template handling is not used. Still check that `render_prompt(row) + completion + eos_token` is a prefix of `apply_chat_template(prompt + completion, enable_thinking=False)`, including Qwen3's empty `<think>\n\n</think>\n\n` block. A mismatch between training and evaluation format silently degrades quality.
+- **Baseline format failures on GSM8K.** The relaxed grader accepts `Final answer: 18 eggs`. An untrained model may still write `\boxed{18}` with no label (graded by the last-number fallback). Count labeled/fallback/unparsed on the baseline and read ~20 non-labeled outputs, so "math gain" doesn't include "format gain".
+- **Pilot precision differs from real runs.** The Colab pilot ran in fp16 on a T4; real runs use bf16 on the L4. Re-run the pilots on the L4.
+- **Versions (resolved Nov 25).** GPU env = `requirements-gpu.txt` (exact lock from the VM; nemo-automodel 0.7.0, transformers 5.18.0, torch 2.15.0, bitsandbytes 0.50.2, triton 3.9.0). Triton 3.9 breaks NeMo 0.7.0's LoRA import until `scripts/patch_nemo_lora_kernel.py` is run. Verify any new GPU env with `scripts/check_gpu_env.py` + `pytest tests/`.
 - QLoRA is often slower than LoRA; report time as well as memory.
-- Possible GSM8K contamination in Qwen3 pretraining: mention as a limitation.
-- Set `MODEL_REVISION` to an exact commit before shared runs; pin all library versions; everyone uses NeMo container `nvcr.io/nvidia/nemo-automodel:26.02`.
+- Possible GSM8K contamination in Qwen3 pretraining: mention as a limitation. ("LoRA Without Regret" avoided Qwen for some math RL experiments for this reason.)
+- Set `MODEL_REVISION` to an exact commit before shared runs; pin all library versions; every GPU env is built from `requirements-gpu.txt`.
 
 ## Data (done)
-`Project_Data_Setup.ipynb` in the repo root (runs in Colab, no GPU):
+`notebooks/01_data_prep.ipynb` (no GPU; runs on a Mac) writes `data/gsm8k_prepared/` (git-ignored). `notebooks/02_nemo_pilot.ipynb` (GPU) loads those files, checks their hashes against `manifest.json`, and runs the NeMo LoRA pilot. Both replaced `Project_Data_Setup.ipynb` on Nov 25. Note: one `train.jsonl` question contains a U+2028 character, so read JSONL line by line, not with `splitlines()`.
 - GSM8K from `openai/grade-school-math` pinned at revision `3101c7d5072418e28b9008a6636bde82a006892c` (MIT).
 - Calculator annotations `<<...>>` removed; final line `Final answer: <number>`. Prompt = instruction + question; test rows have no solution.
 - Instruction: "Solve the math problem. Show your work and put the final answer on its own line as: Final answer: <number>."
 - Splits (fixed SHA-256 ordering, seed 42, exact-duplicate check vs. test): `train.jsonl` 6,973 · `validation.jsonl` 500 · `pilot/train_32.jsonl` 32 · `pilot/validation_8.jsonl` 8 · `evaluation/test.jsonl` 1,319. `manifest.json` stores row counts + SHA-256 per file.
 - Grader passes all 7,473 gold answers. Longest example 483 tokens (Qwen3 tokenizer) → limit **512**. Loss mask verified by decoding (only answer + `<|im_end|>` scored).
-- Shared code extracted to `src/team11/formatting.py` and `src/team11/grading.py`; `pytest tests/` passes (4 tests).
+- Shared code in `src/team11/formatting.py` and `src/team11/grading.py`; both notebooks import it. `pytest tests/` passes (22 tests, incl. data hashes, grader rules, chat-template prefix check, loss mask). Mac setup: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && pip install -e .`. GPU env (VM): `requirements-gpu.txt` + `uv pip install -e . --no-deps` + the patch script (see VM recipe).
 
 ## GCP setup (done for my project; teammates repeat in their own)
 - Project name `coms4995-fme` (each member uses their own project ID; never commit it), linked to the education billing account with the course credits. Region **us-central1**.
 - Compute Engine API enabled. Quotas approved: `GPUS_ALL_REGIONS`=1, `NVIDIA_L4_GPUS`=1, `PREEMPTIBLE_NVIDIA_L4_GPUS`=1.
 - Columbia org: VMs use **no external IP**. Cloud NAT gives outbound internet; SSH goes through the IAP tunnel. Created: firewall rule `allow-iap-ssh` (tcp:22 from 35.235.240.0/20), router `nat-router`, NAT `nat-config`. (CRF has a "Cloud NAT Configuration Instructions" doc; follow it if anything differs.)
-- **No VM exists yet** (to save credits). Budget alerts: to set at 50/75/90% of $100, with credits **excluded** in the budget scope so alerts track real usage.
+- **VM `team11-l4` exists** (Nov 25): us-central1-a, g2-standard-4 + L4 (**switched from Spot to on-demand Nov 26**, $0.71/h, after 4 Spot reclaims; us-central1-a then had an L4 stockout; if it persists, move the disk to -b/-c via snapshot), image family `common-cu129-ubuntu-2204-nvidia-580`, 200 GB disk. **Stop it when not in use.** Budget alerts set (50/75/90% of $100, credits excluded, alerts only, no cap enforcement).
+- VM has its own SSH key (`~/.ssh/id_ed25519`, added to Kira's GitHub as `team11-l4-vm`; delete it at project end). Repo cloned at `~/team11` on branch `kira-qlora` (renamed from `cleanup` Nov 25); venv at `~/venv`; run work inside `tmux attach -t main`.
 - I use **Cloud Shell** (browser terminal in the console) for gcloud commands.
 
-VM recipe (when ready):
+VM recipe (as used Nov 25; listing all images without `--filter` hangs, so filter server-side):
 ```bash
-FAMILY=$(gcloud compute images list --project=deeplearning-platform-release --no-standard-images --format="value(family)" | grep -E "^common-cu1" | grep -i ubuntu | sort -V | tail -1); echo "Using: $FAMILY"
+gcloud compute images list --project=deeplearning-platform-release --no-standard-images --filter="family~'^common-cu12.*ubuntu'" --format="value(family)" | sort -uV | tail -5
+FAMILY=common-cu129-ubuntu-2204-nvidia-580
 
 gcloud compute instances create team11-l4 --zone=us-central1-a --machine-type=g2-standard-4 \
   --provisioning-model=SPOT --instance-termination-action=STOP --maintenance-policy=TERMINATE \
@@ -94,8 +115,12 @@ gcloud compute instances create team11-l4 --zone=us-central1-a --machine-type=g2
 
 gcloud compute ssh team11-l4 --zone=us-central1-a --tunnel-through-iap
 nvidia-smi
-docker pull nvcr.io/nvidia/nemo-automodel:26.02
-docker run --rm --gpus all nvcr.io/nvidia/nemo-automodel:26.02 nvidia-smi
+# no Docker on this image; Python env instead (repo is private: use an SSH key, never a password/token in chat)
+curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env
+git clone -b kira-qlora git@github.com:jess-liang322/team11.git && cd team11
+uv venv --python 3.12 ~/venv && source ~/venv/bin/activate
+uv pip install -r requirements-gpu.txt && uv pip install -e . --no-deps
+python scripts/patch_nemo_lora_kernel.py && python scripts/check_gpu_env.py
 
 # always when done:
 gcloud compute instances stop team11-l4 --zone=us-central1-a
@@ -109,38 +134,42 @@ Use `tmux` on the VM so jobs survive disconnects. Save checkpoints to the bucket
 - Spending tracked in `results/runs.csv` (one row per run).
 
 ## Repo layout
+Exists now: `CLAUDE.md`, `README.md`, `.gitignore`, `pyproject.toml`, `requirements.txt`, `notebooks/`, `src/team11/`, `tests/`, `docs/decisions.md`. Everything else is planned.
 ```
 CLAUDE.md          this file
 README.md          overview, setup, (TODO) reproduction commands
 .gitignore         excludes data/, checkpoints/, weights, .env, venvs
-requirements.txt   local/eval env; training runs in the NeMo container
-Project_Data_Setup.ipynb   GSM8K data preparation (Colab)
-src/team11/        formatting.py, grading.py (shared by all scripts)
-configs/           TODO: full.yaml, lora.yaml, qlora.yaml (matched settings)
-scripts/           TODO: train, GSM8K eval, MMLU eval, memory measurement, bootstrap
-results/runs.csv   per-run log
+pyproject.toml     makes `team11` importable (`pip install -e .`); no dependencies on purpose
+requirements.txt   Mac env (transformers==5.18.0)
+requirements-gpu.txt  exact GPU env from the L4 VM (uv, Python 3.12)
+notebooks/         01_data_prep.ipynb (no GPU), 02_nemo_pilot.ipynb (GPU)
+src/team11/        formatting.py, grading.py (shared by all notebooks/scripts)
+configs/           TODO: per-method settings for our own training script (shared settings identical)
+scripts/           check_gpu_env.py, patch_nemo_lora_kernel.py; TODO: train, GSM8K eval, MMLU eval, memory, bootstrap
+results/runs.csv   TODO: per-run log
 docs/decisions.md  decision log (TA reviews decision history)
-tests/             test_grading.py
+tests/             test_grading.py, test_formatting.py, test_data.py (data tests skip if data/ absent)
 ```
 
-## Timeline
-- **Nov 22–24:** NeMo running on an L4; tokenization match check; 32-example pilot for all 3 methods (record step time + peak memory); confirm checkpoints load for eval (incl. 4-bit + adapter); baselines (GSM8K with parse-status counts; MMLU log-likelihood).
-- **Tue Nov 24 evening:** framework gate (NeMo or fall back to HF + PEFT).
-- **Nov 25–27:** LR sweep, parallel across members' VMs (Thanksgiving Nov 26).
-- **Nov 28–Dec 1:** main runs, 3 methods × 3 seeds, with checkpoints.
-- **Dec 1–3:** evaluate checkpoints, 1.7B memory runs, learning-forgetting plot, bootstrap CIs, "close" test.
+## Timeline (revised Nov 25)
+- **Fri Nov 27:** VM up; full FT, LoRA and QLoRA pilots on the L4 (record step time + peak memory; confirm checkpoints reload, incl. 4-bit + adapter); baselines (GSM8K with parse-status counts; MMLU log-likelihood). **NeMo gate:** all three pilots run, or switch to HF + PEFT.
+- **Sat Nov 28:** LR sweep, parallel across members' VMs.
+- **Nov 29–Dec 1:** main runs, 3 methods × 3 seeds, with checkpoints.
+- **Dec 1–3:** evaluate checkpoints (GSM8K, MMLU log-likelihood), 1.7B memory runs, stretch goals if time (MMLU by generation, 4B), learning-forgetting plot, bootstrap CIs, "close" test.
 - **Dec 4:** freeze results.
 
 ## Immediate next tasks
-1. Push the starter structure + data notebook to GitHub; invite teammates.
-2. Create the shared bucket; upload `gsm8k_prepared/`; verify hashes vs. `manifest.json`.
-3. Write the **tokenization match check** (NeMo's tokenized batch vs. `encode_training_row`); runs without a GPU.
-4. Draft NeMo configs `configs/full.yaml`, `lora.yaml`, `qlora.yaml` with identical shared settings. Check the NeMo AutoModel docs for the exact config schema rather than guessing.
-5. Scripts: GSM8K eval (greedy, uses `grading.py`, logs parse status), MMLU via lm-evaluation-harness, peak-memory logging, paired bootstrap.
-6. Fill in workstream leads in README and docs/decisions.md.
+1. ~~Split the notebook; relax the grader; add the chat-template prefix check; LoRA on all linear layers.~~ Done Nov 25.
+2. ~~Move shared code into `src/team11/`; tests; `requirements.txt`.~~ Done Nov 25.
+3. ~~README; commit + push; open PR.~~ PR #1 (`kira-qlora` → `main`) is open with an updated description (Nov 26). PR #2 = Nikolaj's `add-grading`; its `\boxed` idea is merged into the shared grader; asked him to review #1 and close #2. README reproduction commands still TODO.
+4. Workstream leads: the team has assigned them; don't track roles in docs/decisions.md.
+5. ~~VM: create, environment, checks, pytest.~~ Done Nov 25. Still to do: the shared bucket; upload `gsm8k_prepared/`.
+6. ~~`scripts/train.py`; pilots for all three on the L4.~~ Done Nov 26: NeMo gate passed.
+7. ~~Scripts: GSM8K eval, MMLU (log-likelihood, harness format, own scorer), paired bootstrap, run logging.~~ Done Nov 26: `eval_gsm8k.py`, `eval_mmlu.py`, `regrade_gsm8k.py`, `sweep.py`, `team11.stats`, `team11.runlog` (every finished run appends to `results/runs.csv`; add rows only from the VM). GSM8K test baselines done: bf16 56.5%, 4-bit 41.5% (paired +15.0 [12.3, 17.7]).
+8. **Next (Kira, QLoRA/LoRA):** when the VM starts: `git pull`, rerun `python scripts/sweep.py --method qlora --lrs 1e-4 2e-4 4e-4 && python scripts/sweep.py --method lora --lrs 1e-4 2e-4 4e-4` (resumable); MMLU quick check (`eval_mmlu.py --baseline bf16 --limit 500`), then full bf16 + 4bit MMLU baselines; then seeds 1–2 at the best LRs; evaluate all checkpoints. Still to write: `memory_run.py` (Qwen3-1.7B, point 6), an evaluate-all-checkpoints script; one-time MMLU check against the real lm-eval harness.
 
 ## Key references
-- Hu et al. 2021, LoRA · Dettmers et al. 2023, QLoRA · Biderman et al. 2024, *LoRA Learns Less and Forgets Less* (TMLR)
+- Hu et al. 2021, LoRA · Dettmers et al. 2023, QLoRA · Biderman et al. 2024, *LoRA Learns Less and Forgets Less* (TMLR) · Thinking Machines 2025, *LoRA Without Regret*
 - Qwen3-0.6B / Qwen3-1.7B model cards (Apache 2.0) · GSM8K (MIT) · MMLU (MIT)
 - NeMo AutoModel docs: https://docs.nvidia.com/nemo/automodel/latest
 - Columbia CRF cloud page: https://www.cs.columbia.edu/crf/cloud-cs/
