@@ -38,7 +38,7 @@ New to the repo? Start with [docs/project_map.md](docs/project_map.md): how each
 | 2 | `pytest tests/`: grader rules, data hashes, chat-template prefix check, loss mask | **No** | Laptop and VM |
 | 3 | `notebooks/02_nemo_pilot.ipynb`: 10 LoRA updates on 32 examples, save/reload, answer 8 questions | **Yes** | Colab or VM |
 | 4 | `scripts/train.py --method full\|lora\|qlora`; `scripts/sweep.py` for the LR sweep | **Yes** (L4) | VM |
-| 5 | `eval_gsm8k.py`, `eval_mmlu.py`, `eval_all.py`, `memory_run.py` (see the project map); plot (TODO) | Eval: yes · stats/plot: no | VM / laptop |
+| 5 | `eval_gsm8k.py`, `eval_mmlu.py`, `eval_all.py`, `memory_run.py` (see the project map); plot and inference benchmark (TODO) | Eval: yes · stats/plot: no | VM / laptop |
 
 ### Laptop setup (Mac, no GPU)
 ```bash
@@ -47,7 +47,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt     # pins transformers==5.18.0, same as the pilot
 pip install -e .                    # makes `import team11` work
 jupyter nbconvert --to notebook --execute notebooks/01_data_prep.ipynb --output-dir /tmp   # or open it in Jupyter/VS Code
-pytest tests/                       # expect 22 passed
+pytest tests/                       # expect all tests to pass
 ```
 The data tests check the files' SHA-256 hashes, so a passing run means you have exactly the same splits as everyone else. Data is **never** committed to Git; it lives in `data/` locally and in the shared bucket.
 
@@ -59,7 +59,7 @@ uv venv --python 3.12 ~/venv && source ~/venv/bin/activate
 uv pip install -r requirements-gpu.txt && uv pip install -e . --no-deps
 python scripts/patch_nemo_lora_kernel.py   # NeMo 0.7.0 + Triton 3.9 import fix
 python scripts/check_gpu_env.py            # expect: ALL CHECKS PASSED
-pytest tests/                              # expect: 22 passed (after running notebook 01)
+pytest tests/                              # expect: all pass (after running notebook 01)
 ```
 The repo is private: give the VM its own SSH key (`ssh-keygen -t ed25519`) and add the public key at github.com/settings/keys. Never type a password or token into the VM.
 GCP project setup and VM commands are below.
@@ -74,18 +74,18 @@ GCP project setup and VM commands are below.
 **The same for every method:** model and revision, data files, max length 512, batch size, gradient checkpointing, epochs, checkpoint schedule, precision rule (trainable weights fp32, compute bf16). Only the method-specific settings and the learning rate differ.
 
 **Runs**
-1. **LR sweep:** 3 methods × ~3 learning rates × 1 seed, chosen on `validation.jsonl`. The LoRA sweep is centred near 10× the full-FT rate.
-2. **Main runs:** 3 methods × 3 seeds at the best LR, checkpoints at about ¼, ½, 1 and 2 epochs.
-3. **Memory-only runs at Qwen3-1.7B** for all three methods. At 0.6B, QLoRA saves little memory.
+1. **LR sweep:** 3 methods × 3 learning rates × 1 seed, one full epoch each, chosen on `validation.jsonl` (never on test). LoRA and QLoRA: 1e-4, 2e-4, 4e-4. Full fine-tuning: around 1e-5.
+2. **Main runs:** 3 methods × 3 seeds at the best LR, one epoch, 5 checkpoints (after 20/40/60/80/100% of the updates). The best sweep run is reused as seed 0.
+3. **Memory-only runs at Qwen3-1.7B** for all three methods (20 updates). At 0.6B, QLoRA saves little memory.
 
-**Evaluation (every checkpoint)**
-- **GSM8K:** greedy decoding. The grader reads the last `Final answer:` line and takes the **first number**, ignoring units (`Final answer: 18 dollars` → 18). Without a label it falls back to the last number. We log the parse status (labeled / fallback / unparsed) so format problems aren't mistaken for math problems.
-- **MMLU:** log-likelihood scoring, so changes in answer format aren't counted as forgetting.
-- **Baselines:** untrained Qwen3-0.6B in bf16, and in 4-bit for QLoRA.
-- **Statistics:** paired bootstrap 95% CIs; "close" means QLoRA within 2 points of LoRA with the CI inside ±2, else "inconclusive".
+**Evaluation**
+- **GSM8K test:** greedy decoding. The grader reads the last `Final answer:` line and takes the **first number**, ignoring units (`Final answer: 18 dollars` → 18); it also reads `\boxed{}` and otherwise falls back to the last number. We log the parse status (labeled / boxed / fallback / unparsed) so format problems aren't mistaken for math problems.
+- **MMLU:** all 14,042 test questions, 5-shot, scored by log-likelihood in lm-evaluation-harness's format, so changes in answer format aren't counted as forgetting. Checked against lm-evaluation-harness itself (`scripts/check_mmlu_harness.py`).
+- **Which checkpoints:** seed 0 at all 5 checkpoints (learning-forgetting curve); seeds 1–2 at the final checkpoint (seed variance).
+- **Baselines:** untrained Qwen3-0.6B in bf16 (for full FT and LoRA), and in 4-bit NF4 (for QLoRA), so quantization damage isn't counted as forgetting.
+- **Statistics:** paired bootstrap 95% CIs over test questions, with the 3 seeds pooled as described in `docs/decisions.md` (Nov 28). "Close" means QLoRA within 2 points of LoRA with the CI inside ±2, else "inconclusive".
 - **Main figure:** MMLU change vs. GSM8K gain across checkpoints (learning-forgetting curve).
-
-**Stretch goals (only after main runs finish, Dec 1):** MMLU **by generation** too, to separate format drift from real forgetting; memory runs at Qwen3-4B.
+- **Cost:** training time, s/update and peak memory per run (`results/runs.csv`); inference latency (batch 1) and throughput (batched) per method; deployment cost per million tokens.
 
 ## Data
 
@@ -105,11 +105,10 @@ The longest example is 483 tokens, so max length is 512. Only the answer and `<|
 
 | Dates | Work |
 |---|---|
-| Nov 25 | Repo cleanup; L4 VM set up and verified; QLoRA-in-NeMo smoke test passed (branch `kira-qlora`) |
-| **Fri Nov 27** | **NeMo gate:** full FT, LoRA and QLoRA pilots run on the L4, plus baselines. If not, switch to Hugging Face + PEFT |
-| Nov 28 | LR sweep, in parallel across members' VMs |
+| Nov 26 | NeMo gate passed: full FT, LoRA and QLoRA all train on the L4; GSM8K test baselines |
+| Nov 27–28 | LR sweeps (LoRA and QLoRA done Nov 27; full FT pending); validation baselines |
 | Nov 29–Dec 1 | Main runs: 3 methods × 3 seeds |
-| Dec 1–3 | Evaluation, 1.7B memory runs, plot, bootstrap CIs (stretch goals if time) |
+| Dec 1–3 | Test evaluation (`eval_all.py`), 1.7B memory runs, inference benchmark, plot, bootstrap CIs |
 | **Dec 4** | Results freeze |
 | **Dec 8, 11:59 PM ET** | Slides due |
 | **Dec 9** | Presentation (10 min + 3 min Q&A, everyone speaks) |
@@ -125,8 +124,10 @@ Credits are per student and can't be pooled.
 
 Create and connect to an L4 Spot VM (Cloud Shell):
 ```bash
-FAMILY=$(gcloud compute images list --project=deeplearning-platform-release --no-standard-images \
-  --format="value(family)" | grep -E "^common-cu1" | grep -i ubuntu | sort -V | tail -1); echo "Using: $FAMILY"
+# filter on the server side: listing every image without --filter can hang
+gcloud compute images list --project=deeplearning-platform-release --no-standard-images \
+  --filter="family~'^common-cu12.*ubuntu'" --format="value(family)" | sort -uV | tail -5
+FAMILY=common-cu129-ubuntu-2204-nvidia-580   # the image our VM uses
 
 gcloud compute instances create team11-l4 --zone=us-central1-a --machine-type=g2-standard-4 \
   --provisioning-model=SPOT --instance-termination-action=STOP --maintenance-policy=TERMINATE \
@@ -138,27 +139,33 @@ gcloud compute ssh team11-l4 --zone=us-central1-a --tunnel-through-iap
 ```
 **Always stop the VM when you're done:** `gcloud compute instances stop team11-l4 --zone=us-central1-a`
 
-Use `tmux` on the VM so jobs survive disconnects. Spot VMs can be reclaimed: save checkpoints to the bucket at least every 30 minutes.
+Use `tmux` on the VM so jobs survive disconnects. Spot VMs can be reclaimed: a training run takes ~13–18 min, so after a reclaim we rerun it (`sweep.py` and `eval_all.py` skip finished work) instead of saving mid-run checkpoints. Copy final checkpoints off the VM disk once the main runs finish.
 
 ## Repo layout
 ```
 notebooks/01_data_prep.ipynb    data prep (no GPU)
 notebooks/02_nemo_pilot.ipynb   NeMo LoRA pilot (GPU)
-src/team11/formatting.py        prompts, tokens, loss mask (shared)
-src/team11/grading.py           GSM8K grader (shared)
-tests/                          pytest: grader, data hashes, chat template, loss mask
+src/team11/                     shared code: formatting (prompts, loss mask), grading, modeling
+                                (load for training/evaluation), training (settings), mmlu, stats, runlog
+scripts/train.py, sweep.py      training and the LR sweep
+scripts/eval_gsm8k.py, eval_mmlu.py, eval_all.py   evaluation (one model / all checkpoints of a method)
+scripts/memory_run.py           1.7B memory-only runs
+scripts/regrade_gsm8k.py        re-score saved answers after a grader change (no GPU)
+scripts/check_*.py, patch_nemo_lora_kernel.py, qlora_smoke_test.py   environment and one-time checks
+results/runs.csv                one row per kept run: GPU, time, peak memory, dollars, git commit
+results/gsm8k/, results/mmlu/   per-model summaries (per-question answers are git-ignored .jsonl)
+tests/                          pytest: grader, data hashes, chat template, loss mask, stats, MMLU format
 docs/decisions.md               decision log with reasons
-scripts/check_gpu_env.py        verify a GPU environment (no changes)
-scripts/patch_nemo_lora_kernel.py  NeMo 0.7.0 + Triton 3.9 fix
+docs/project_map.md             HW3 → repo map, and which command produces which result
 requirements-gpu.txt            exact GPU environment
-scripts/, results/              TODO: training, evaluation, run log
 ```
 Never commit data, checkpoints, model weights, tokens or keys.
 
 ## Known risks
 - **Version drift:** every GPU machine must use `requirements-gpu.txt` and pass `scripts/check_gpu_env.py` + `pytest`.
-- **QLoRA through NeMo** is untested; it is the main risk for the Nov 27 gate.
-- QLoRA is often slower than LoRA, so we report time as well as memory.
+- **Fine-tuning may not beat the untrained model.** Qwen3-0.6B is already post-trained, and SFT mostly teaches format (LIMA, Week 8). We report the result either way; the untrained model is the prompting baseline every method must beat (Week 7).
+- QLoRA is slower than LoRA per update (~30% in the pilots), so we report time as well as memory.
+- **Loss averaging:** the loss is averaged over tokens within each micro-batch, then over the 4 micro-batches, so tokens in short-answer micro-batches weigh slightly more (Week 8). The same for all methods, so the comparison stays fair.
 - Qwen3 may have seen GSM8K during pretraining (possible contamination); noted as a limitation.
 
 ## References

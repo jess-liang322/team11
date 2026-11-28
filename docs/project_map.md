@@ -45,7 +45,8 @@ All GPU commands run on the VM, inside `tmux`, with the venv active and from the
 | Learning vs forgetting per checkpoint | `python scripts/eval_all.py --method <m> --lr <best>` | `results/main_<m>.csv` | Yes |
 | Memory at 1.7B | `python scripts/memory_run.py --method <m>` (full FT also with `--precision bf16`) | rows in `results/runs.csv` | Yes |
 | Cost table (time, memory, $) | already logged by every run | `results/runs.csv` | No |
-| Learning-forgetting plot, "close" test | *TODO: plotting script* (reads `results/main_*.csv`) | figure + table | No |
+| Learning-forgetting plot, "close" test | *TODO: plotting script* (reads `results/main_*.csv`; seed pooling as in decisions.md, Nov 28) | figure + table | No |
+| Inference latency/throughput, deployment cost | *TODO: inference benchmark script* (fixed prompts, batch 1 and batched) | table | Yes |
 
 ## Where things are written down
 - `docs/decisions.md`: every decision and **why**. Read this before changing a setting.

@@ -18,7 +18,7 @@ COMS 4995 Foundation Model Engineering (Columbia, Prof. Riccardo Miotto), group 
 
 ## Team (5 members; each has $100 GCP credits)
 Candis Wu (cw3817), Nikolaj Kim (nkk2133), Kira Jackson (kj2719), Srinidhi Sathish (ss6340), Jiasong Liang (jl7650).
-Workstreams (each person leads one; the team has assigned them, not tracked in the repo; Kira leads LoRA/QLoRA; name all leads in the slides/report, as the professor asked): data preparation, full fine-tuning, LoRA/QLoRA implementation, benchmark evaluation, resource measurement and analysis.
+Workstreams (each person leads one; the team has assigned them, not tracked in the repo; name all leads in the slides/report, as the professor asked): data preparation, full fine-tuning, LoRA/QLoRA implementation, benchmark evaluation, resource measurement and analysis.
 TA: Prabakaran Chandran.
 
 ## Deadlines
@@ -69,11 +69,12 @@ TA: Prabakaran Chandran.
 - Keep identical across methods: model + revision, data files, max length **512**, batch size, gradient checkpointing, sequence packing on/off, epochs, checkpoint schedule. Only method-specific settings and the LR differ.
 - LR sweep: 3 methods × ~3 LRs × 1 seed, selected on `validation.jsonl`. Centre the LoRA/QLoRA sweep near 10× the full-FT LR, but treat 10× as a starting point, not a rule (Biderman's best ratio was 5–10× and depends on rank and α scaling). State our α convention (pilot: rank 16, α = 32 = 2r). Keep batch size moderate and identical across methods: LoRA is less tolerant of large batches.
 - Main runs: 3 methods × 3 seeds at the best LR, 1 epoch, 5 checkpoints (after 20/40/60/80/100% of the run; decisions.md Nov 26).
-- Evaluate every checkpoint: GSM8K test (greedy decoding, max_new_tokens ~512; grader takes the first number on the last `Final answer:` line) + MMLU (log-likelihood; use the same chat-template setting for all models).
-- *Stretch (after Dec 1 only):* MMLU **by generation** as well, to separate format drift from real forgetting.
-- Baselines: untrained Qwen3-0.6B (bf16) for full FT/LoRA; untrained **4-bit** Qwen3-0.6B for QLoRA (separates quantization damage from training effects).
-- Statistics: paired bootstrap 95% CIs on accuracy differences across test questions.
-- Memory-only runs at Qwen3-1.7B for all three methods (short runs, record peak memory + step time). *Stretch:* Qwen3-4B.
+- Evaluate on test (`eval_all.py`): seed 0 at all 5 checkpoints (learning-forgetting curve), seeds 1–2 at the final checkpoint. GSM8K test (greedy, max_new_tokens 512) + MMLU (all 14,042 questions, 5-shot, log-likelihood, harness format, plain text for every model; verified against lm-evaluation-harness by Nikolaj, Nov 28).
+- Baselines: untrained Qwen3-0.6B (bf16) for full FT/LoRA; untrained **4-bit** Qwen3-0.6B for QLoRA (separates quantization damage from training effects). The untrained model is also the prompting baseline every method must beat (Week 7).
+- Statistics: paired bootstrap 95% CIs over test questions; 3 seeds pooled per question (rule fixed Nov 28 in decisions.md, before any test results).
+- Memory-only runs at Qwen3-1.7B for all three methods (20 updates; full FT also in bf16 as a memory reference).
+- Cost: training time/memory from `runs.csv`; a fixed inference benchmark (batch-1 latency, batched throughput) per method; deployment $/1M tokens, incl. multi-adapter serving (Week 7); predicted vs measured memory (Week 6).
+- *Cut Nov 28:* MMLU by generation, Qwen3-4B, LoRA rank ablation (future work in the report).
 - Rough budget: ~60 L4-hours (~$43 on-demand, less on Spot). Team cap $300 of $500.
 
 ## Known risks / checks
@@ -135,22 +136,7 @@ Use `tmux` on the VM so jobs survive disconnects. Save checkpoints to the bucket
 - Spending tracked in `results/runs.csv` (one row per run).
 
 ## Repo layout
-Exists now: `summary.md`, `README.md`, `.gitignore`, `pyproject.toml`, `requirements.txt`, `notebooks/`, `src/team11/`, `tests/`, `docs/decisions.md`. Everything else is planned.
-```
-summary.md         this file
-README.md          overview, setup, (TODO) reproduction commands
-.gitignore         excludes data/, checkpoints/, weights, .env, venvs
-pyproject.toml     makes `team11` importable (`pip install -e .`); no dependencies on purpose
-requirements.txt   Mac env (transformers==5.18.0)
-requirements-gpu.txt  exact GPU env from the L4 VM (uv, Python 3.12)
-notebooks/         01_data_prep.ipynb (no GPU), 02_nemo_pilot.ipynb (GPU)
-src/team11/        formatting.py, grading.py (shared by all notebooks/scripts)
-configs/           TODO: per-method settings for our own training script (shared settings identical)
-scripts/           check_gpu_env.py, patch_nemo_lora_kernel.py; TODO: train, GSM8K eval, MMLU eval, memory, bootstrap
-results/runs.csv   TODO: per-run log
-docs/decisions.md  decision log (TA reviews decision history)
-tests/             test_grading.py, test_formatting.py, test_data.py (data tests skip if data/ absent)
-```
+See the README's "Repo layout" and `docs/project_map.md` (which command produces which result). Still to write: the plotting script (learning-forgetting curve + "close" table) and the inference benchmark script.
 
 ## Timeline (revised Nov 25)
 - **Fri Nov 27:** VM up; full FT, LoRA and QLoRA pilots on the L4 (record step time + peak memory; confirm checkpoints reload, incl. 4-bit + adapter); baselines (GSM8K with parse-status counts; MMLU log-likelihood). **NeMo gate:** all three pilots run, or switch to HF + PEFT.
@@ -167,8 +153,10 @@ tests/             test_grading.py, test_formatting.py, test_data.py (data tests
 5. ~~VM: create, environment, checks, pytest.~~ Done Nov 25. Still to do: the shared bucket; upload `gsm8k_prepared/`.
 6. ~~`scripts/train.py`; pilots for all three on the L4.~~ Done Nov 26: NeMo gate passed.
 7. ~~Scripts: GSM8K eval, MMLU (log-likelihood, harness format, own scorer), paired bootstrap, run logging.~~ Done Nov 26: `eval_gsm8k.py`, `eval_mmlu.py`, `regrade_gsm8k.py`, `sweep.py`, `team11.stats`, `team11.runlog` (every finished run appends to `results/runs.csv`; add rows only from the VM). GSM8K test baselines done: bf16 56.5%, 4-bit 41.5% (paired +15.0 [12.3, 17.7]).
-8. ~~LoRA + QLoRA LR sweeps~~ Done Nov 27 on `team11-l4-2` (validation, n=500, seed 0): LoRA 1e-4 50.8% · **2e-4 53.8%** · 4e-4 52.0%; QLoRA 1e-4 48.4% · **2e-4 53.4%** · 4e-4 51.0%. Best = 2e-4 for both (10× full FT; CIs overlap heavily, say so). Results + `runs.csv` rows are on the VM disk, not yet committed.
-9. **Next (Kira):** start `team11-l4-2`; `git pull` on the VM; GSM8K **validation** baselines (`eval_gsm8k.py --baseline bf16 --split validation`, then `--baseline 4bit`) to see whether fine-tuning helps at all (LoRA 53.8% val vs bf16 56.5% test is not a fair comparison); commit `results/runs.csv` + sweep summaries from the VM; record chosen LRs in docs/decisions.md; 1.7B memory runs (4 commands in docs/project_map.md); MMLU baselines; seeds 1–2 at 2e-4. Check the full-FT sweep status with the teammate who owns it. Auto-shutdown watcher: use `pgrep -f "python scripts/sweep[.]py"` (the Nov 27 version matched its own command line and never fired). After the clone is confirmed: delete old `team11-l4` VM + disk, keep the snapshot.
+8. ~~LoRA + QLoRA LR sweeps~~ Done Nov 27 on `team11-l4-2` (validation, n=500, seed 0): LoRA 1e-4 50.8% · **2e-4 53.8%** · 4e-4 52.0%; QLoRA 1e-4 48.4% · **2e-4 53.4%** · 4e-4 51.0%. Best = 2e-4 for both (20× full FT's 1e-5, or 10× if full FT's sweep picks 2e-5; CIs overlap heavily, say so). Committed Nov 28 (`a7eb10c`); chosen LR recorded in docs/decisions.md.
+9. **Nov 28 (Kira), in order:** ~~commit sweep results~~ (done); GSM8K **validation** baselines bf16 + 4-bit (running; the existing 4-bit validation file was a 50-question `--limit` check and gets overwritten) to see whether fine-tuning helps at all; **confirm who owns full FT and get its LR sweep started today** (e.g. 5e-6, 1e-5, 2e-5, same commit and `requirements-gpu.txt`); 1.7B memory runs (4 commands in docs/project_map.md); MMLU baselines; then seeds 1–2 at 2e-4. Auto-shutdown watcher: use `pgrep -f "python scripts/sweep[.]py"` (the Nov 27 version matched its own command line and never fired). After the clone is confirmed: delete old `team11-l4` VM + disk, keep the snapshot.
+10. **Before Dec 4 freeze:** plotting script; inference benchmark script + run; hand-check ~20 fine-tuned GSM8K outputs per method (promised in the abstract); every member exports their GCP billing total (total credits spent); copy final checkpoints off the VM disk.
+11. **Report/slides must include:** workstream leads by name (professor point 1); a "changes from the abstract" paragraph (Qwen2.5-0.5B-Instruct → Qwen3-0.6B, 1 run → 3 seeds + LR sweep, NeMo, no rank ablation; all TA-approved); contribution statement; AI-use disclosure; contamination note (Qwen3 pretraining may include GSM8K; our splits have an exact-duplicate check only).
 
 ## Key references
 - Hu et al. 2021, LoRA · Dettmers et al. 2023, QLoRA · Biderman et al. 2024, *LoRA Learns Less and Forgets Less* (TMLR) · Thinking Machines 2025, *LoRA Without Regret*
