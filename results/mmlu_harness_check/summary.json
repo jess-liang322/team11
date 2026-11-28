@@ -1,0 +1,28 @@
+{
+  "n_questions": 285,
+  "n_subjects": 57,
+  "prompts_identical": 285,
+  "same_prediction": 285,
+  "ours_accuracy": 0.4982456140350877,
+  "harness_accuracy": 0.4982456140350877,
+  "max_abs_logp_diff": 9.965896606445312e-05,
+  "mean_abs_logp_diff": 2.370947285702354e-05,
+  "first_prompt_mismatches": [],
+  "disagreements": [],
+  "settings": {
+    "model": "Qwen/Qwen3-0.6B",
+    "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "device": "cpu",
+    "dtype": "float32",
+    "shots": 5,
+    "batch_size": 4,
+    "harness_dir": "results/mmlu_harness_check/harness",
+    "mmlu_revision": "c30699e8356da336a370243923dbaf21066bb9fe"
+  },
+  "versions": {
+    "lm-eval": "0.4.13",
+    "transformers": "5.18.0",
+    "torch": "2.15.0",
+    "tokenizers": "0.23.3"
+  }
+}
