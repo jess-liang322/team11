@@ -5,6 +5,10 @@ and a batch runs until its longest answer is done, so speed depends on answer le
 models write ~90 tokens, untrained ~190). Here min_new_tokens = max_new_tokens, so every model
 writes exactly --new-tokens tokens for the same prompts, and only the method's speed differs.
 
+This is a proxy for serving cost, not the trained checkpoints' natural answer latency: every model
+writes the same fixed length, and untrained adapters stand in for trained ones (same shapes, same work).
+$ per 1M tokens assumes a GPU kept busy at the measured rate (no idle time or other infrastructure).
+
 Three ways to serve the model (trained values don't change speed, only the shapes do, so the
 untrained model with the same layers stands in for each trained one):
   bf16   plain bf16 model, no adapters = a full-FT model, or LoRA merged into the base (Week 7)
@@ -37,6 +41,7 @@ def parse_args():
     p.add_argument("--new-tokens", type=int, default=128, help="tokens generated per prompt, the same for all")
     p.add_argument("--latency-prompts", type=int, default=16, help="prompts answered one at a time (batch 1)")
     p.add_argument("--batch-size", type=int, default=128, help="batch for throughput (same as evaluation)")
+    p.add_argument("--repeats", type=int, default=5, help="timed throughput batches (median reported)")
     return p.parse_args()
 
 
@@ -84,14 +89,17 @@ def main():
     # Latency: one request at a time, as a single user would see it.
     lat = [timed_generate(model, tokenizer, [p], args.new_tokens) for p in prompts[:args.latency_prompts]]
     lat_s = sorted(lat)[len(lat) // 2]  # median
-    # Throughput: one full batch, as a busy server would run.
-    batch_s = timed_generate(model, tokenizer, prompts, args.new_tokens)
+    # Throughput: full batches, as a busy server would run; repeated, median reported.
+    batch_runs = [timed_generate(model, tokenizer, prompts, args.new_tokens) for _ in range(args.repeats)]
+    batch_s = sorted(batch_runs)[len(batch_runs) // 2]
     tokens_per_s = len(prompts) * args.new_tokens / batch_s
+    tps_runs = sorted(len(prompts) * args.new_tokens / t for t in batch_runs)
 
     result = {
         "serve": args.serve, "new_tokens": args.new_tokens,
         "latency_s_median": lat_s, "latency_ms_per_token": 1000 * lat_s / args.new_tokens,
-        "batch_size": len(prompts), "throughput_tokens_per_s": tokens_per_s,
+        "latency_s_all": lat, "batch_size": len(prompts), "throughput_tokens_per_s": tokens_per_s,
+        "throughput_runs_tokens_per_s": tps_runs, "repeats": args.repeats,
         "usd_per_million_tokens": {k: usd_per_million_tokens(tokens_per_s, v) for k, v in USD_PER_HOUR.items()},
         "peak_gpu_gb": torch.cuda.max_memory_allocated() / GB, "gpu": torch.cuda.get_device_name(),
     }
@@ -100,13 +108,15 @@ def main():
     (out / f"{args.serve}.json").write_text(json.dumps(result, indent=2))
 
     print(f"\n{args.serve}: batch 1 = {lat_s:.2f} s per {args.new_tokens}-token answer "
-          f"({result['latency_ms_per_token']:.1f} ms/token); batch {len(prompts)} = {tokens_per_s:.0f} tokens/s; "
+          f"({result['latency_ms_per_token']:.1f} ms/token); batch {len(prompts)} = {tokens_per_s:.0f} tokens/s "
+          f"(range {tps_runs[0]:.0f}-{tps_runs[-1]:.0f} over {args.repeats} runs); "
           f"${result['usd_per_million_tokens']['spot']:.3f} per 1M tokens on Spot; "
           f"peak GPU {result['peak_gpu_gb']:.2f} GB")
-    log_run(f"bench-inference-{args.serve}", "bench_inference", sum(lat) + batch_s, method=args.serve,
+    log_run(f"bench-inference-{args.serve}", "bench_inference", sum(lat) + sum(batch_runs), method=args.serve,
             gpu=result["gpu"], peak_gpu_gb=round(result["peak_gpu_gb"], 2),
             result=f"{lat_s:.2f} s/answer at batch 1; {tokens_per_s:.0f} tokens/s at batch {len(prompts)}",
-            notes=f"{args.new_tokens} new tokens per prompt, forced; GSM8K test prompts")
+            notes=f"{args.new_tokens} new tokens per prompt, forced; GSM8K test prompts; "
+                  f"throughput median of {args.repeats} batches, range {tps_runs[0]:.0f}-{tps_runs[-1]:.0f}")
 
 
 if __name__ == "__main__":

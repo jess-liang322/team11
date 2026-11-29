@@ -22,6 +22,12 @@ from team11.stats import pair_by_id, paired_bootstrap
 from team11.training import METHODS, run_name
 
 EVALS = {"gsm8k": ["scripts/eval_gsm8k.py", "--split", "test"], "mmlu": ["scripts/eval_mmlu.py"]}
+# What a finished, comparable test evaluation looks like (the eval scripts' defaults). A summary that
+# differs (a --limit quick check, another batch size or token limit) is an error, never "done".
+EXPECTED = {
+    "gsm8k": {"n": 1319, "split": "test", "settings": {"limit": None, "max_new_tokens": 512, "batch_size": 128}},
+    "mmlu": {"n": 14042, "settings": {"limit": None, "shots": 5, "batch_size": 16}},
+}
 
 
 def result_dir(root, ev, name):
@@ -49,8 +55,25 @@ def plan(root, method, lr, seeds, all_steps=False):
     return models, missing
 
 
+def summary_problems(summary, ev):
+    """Ways a saved summary differs from EXPECTED[ev]; empty list = complete and comparable."""
+    want = EXPECTED[ev]
+    problems = [f"{k}={summary.get(k)!r}, expected {v!r}" for k, v in want.items() if k != "settings" and summary.get(k) != v]
+    got = summary.get("settings", {})
+    problems += [f"settings.{k}={got.get(k)!r}, expected {v!r}" for k, v in want["settings"].items() if got.get(k) != v]
+    return problems
+
+
 def is_done(root, ev, name):
-    return (result_dir(root, ev, name) / "test_summary.json").exists()
+    """True if a complete test evaluation exists; raises if one exists but is incomplete or mismatched."""
+    path = result_dir(root, ev, name) / "test_summary.json"
+    if not path.exists():
+        return False
+    problems = summary_problems(json.loads(path.read_text()), ev)
+    if problems:
+        raise ValueError(f"{path} is not a complete test evaluation: {'; '.join(problems)}. "
+                         "Move it aside and rerun.")
+    return True
 
 
 def load_rows(root, ev, name):

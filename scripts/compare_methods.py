@@ -12,7 +12,8 @@ Needs the per-question files results/<eval>/<model>/test.jsonl, which are not in
 so it runs where the evaluations ran (VM, venv active, repo root; CPU only, ~1 min):
     python scripts/compare_methods.py                      # LoRA/QLoRA at 2e-4; full FT once its LR is set
     python scripts/compare_methods.py --lr full=1e-5       # add or override a method's LR
-A method is skipped (with a note) until all its seeds have both evaluations.
+A method is skipped (with a note) until every seed has both evaluations at the FINAL checkpoint
+(step 435 = one epoch); an earlier checkpoint is never used as a stand-in for the final one.
 Writes results/comparison.csv (committed; scripts/plot_results.py reads it on a laptop).
 """
 import argparse
@@ -26,6 +27,8 @@ EVALS = ["gsm8k", "mmlu"]
 BASELINE = {"full": "base-bf16", "lora": "base-bf16", "qlora": "base-4bit"}
 DEFAULT_LR = {"lora": 2e-4, "qlora": 2e-4}  # decisions.md, Nov 28; full FT's comes from its sweep
 PAIRS = [("qlora", "lora"), ("lora", "full"), ("qlora", "full")]
+FINAL_STEP = 435  # updates in one epoch (6,973 examples, batch 16); the same for every method
+N_QUESTIONS = {"gsm8k": 1319, "mmlu": 14042}
 
 
 def parse_args():
@@ -47,15 +50,18 @@ def rows_of(root, ev, name):
     return formatting.load_jsonl(path) if path.exists() else None
 
 
-def final_model(root, method, lr, seed):
-    """Name of the seed's last evaluated checkpoint (both evals done), or None."""
-    run = run_name(method, lr, seed)
-    steps = [int(d.name.rsplit("-step", 1)[1]) for d in (root / "results" / "gsm8k").glob(f"{run}-step*")]
-    for step in sorted(steps, reverse=True):
-        name = f"{run}-step{step}"
-        if all((root / "results" / ev / name / "test.jsonl").exists() for ev in EVALS):
-            return name
-    return None
+def final_model(root, method, lr, seed, final_step=FINAL_STEP):
+    """Name of the seed's final checkpoint if both evals exist and are complete, else None.
+    Only final_step counts: comparing a seed's step 87 with another's step 435 would compare
+    different amounts of training."""
+    name = f"{run_name(method, lr, seed)}-step{final_step}"
+    for ev in EVALS:
+        rows = rows_of(root, ev, name)
+        if rows is None:
+            return None
+        if len(rows) != N_QUESTIONS[ev] or len({r["id"] for r in rows}) != N_QUESTIONS[ev]:
+            raise ValueError(f"{name} {ev}: {len(rows)} answers, expected {N_QUESTIONS[ev]} distinct questions")
+    return name
 
 
 def points(diff, lo, hi):

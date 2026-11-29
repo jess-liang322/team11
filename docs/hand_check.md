@@ -59,9 +59,9 @@ were corrected, and 01047 moved from arithmetic to setup). Print the question wh
 other methods.
 
 **Reading:** most of the mistakes (8 of 13) are a skipped or misread step, not a calculation error.
-This fits the Nov 28 finding (docs/decisions.md): fine-tuning on GSM8K's short human solutions
-cut answers from ~190 to ~90 new tokens, and the planning it drops is what multi-step questions
-need. Arithmetic slips and losing track also occur, so no single cause explains the errors.
+This is consistent with the Nov 28 observation (docs/decisions.md) that fine-tuned answers are
+about half as long (~190 → ~90 new tokens), but a sample of 20 does not show that shorter answers
+cause the errors. Arithmetic slips and losing track also occur.
 
 ## LoRA
 *To do (same command, run `lora_lr0.0002_s0-step435`).*
