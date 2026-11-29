@@ -8,16 +8,16 @@ as *[pending]* until their test evaluations exist; fill them in from `results/co
 
 QLoRA (rank 16, all linear layers, 4-bit NF4 base, LR 2e-4 chosen on validation) was trained for one
 epoch with three seeds and evaluated in 4-bit on the GSM8K test set (n = 1,319) and 5-shot MMLU
-(n = 14,042). Pooling the three seeds per question, QLoRA reaches **45.1%** on GSM8K, **+3.7 points
-[95% CI +1.0, +6.3]** over the untrained 4-bit model, and **43.5%** on MMLU, **−1.1 points [−1.8, −0.4]**
+(n = 14,042). Pooling the three seeds per question, QLoRA reaches **45.1%** on GSM8K, **+3.4 points
+[95% CI +0.8, +6.1]** over the untrained 4-bit model, and **43.5%** on MMLU, **−1.1 points [−1.8, −0.4]**
 below it (paired bootstrap over questions) [`results/comparison.csv`]. The seeds differ by up to
 2.4 points on GSM8K (45.9, 43.6, 45.9) and 1.0 on MMLU; seed 0 alone would overstate both the gain
-(+4.5) and the forgetting (−1.6), which is why seeds are pooled by a rule fixed before any test
-result. Over training (seed 0), GSM8K first drops below the baseline (−3.2 at step 87), then rises
-steadily to +4.5 at step 435 without levelling off, while MMLU falls by up to 2.0 points by step 348
+(+4.2) and the forgetting (−1.6), which is why seeds are pooled by a rule fixed before any test
+result. Over training (seed 0), GSM8K first drops below the baseline (−3.4 at step 87), then rises
+steadily to +4.2 at step 435 without levelling off, while MMLU falls by up to 2.0 points by step 348
 and stays roughly flat after step 261 [`results/main_qlora.csv`, `figures/learning_forgetting.png`].
 QLoRA recovers about a quarter of what 4-bit quantization costs: the untrained 4-bit model is
-15.0 points below untrained bf16 on GSM8K, and QLoRA still ends **11.3 points [8.8, 13.8] below the
+14.8 points below untrained bf16 on GSM8K, and QLoRA still ends **11.3 points [8.8, 13.8] below the
 untrained bf16 model**. This matches our validation finding that fine-tuning on GSM8K lowers accuracy
 relative to the untrained bf16 model while halving answer length (~190 to ~98 new tokens)
 [`docs/decisions.md`, Nov 28].
@@ -74,12 +74,16 @@ The grader agreed with the human reading on all 20, and every answer used the tr
 `Final answer:` format with none truncated. Of the 13 wrong answers, 8 misread the question or
 dropped a step or condition with correct arithmetic, 2 made an arithmetic slip, and 3 lost track in a
 long answer. Most errors are thus missing reasoning rather than miscalculation, consistent with the
-shorter answers fine-tuning produced.
+shorter answers fine-tuning produced. We also read every answer of the untrained 4-bit baseline
+that the grader could not parse (26): 9 wrote the label inside LaTeX (`\text{Final answer: } 24`),
+which the grader now accepts (baseline 41.5% → 41.7%, QLoRA's gain +3.7 → +3.4). Of the 17 still
+unparsed, 7 contain no number at all and only one ends with the right number, so a more lenient
+grader would move the baseline by at most 0.08 points [`docs/decisions.md`, Nov 29].
 
 ## Limitations to state
 
 - One epoch; QLoRA's GSM8K curve is still rising at the last checkpoint.
-- The validation gain (+8.8 vs 4-bit, n = 500, seed 0) is larger than the test gain (+3.7 pooled):
+- The validation gain (+8.8 vs 4-bit, n = 500, seed 0) is larger than the test gain (+3.4 pooled):
   the LR was chosen as the best of three on validation, so validation is optimistic. Test is reported.
 - Untrained bf16 scores 63.4% on validation (carved from GSM8K train) vs 56.5% on test: Qwen3 may
   have seen GSM8K train in pretraining.
@@ -88,11 +92,11 @@ shorter answers fine-tuning produced.
 
 ## Slides: QLoRA part (2–3 slides)
 
-1. **QLoRA learns, and forgets a little.** Figure `learning_forgetting.png`. Headline: +3.7 GSM8K
-   [+1.0, +6.3], −1.1 MMLU [−1.8, −0.4] vs untrained 4-bit, 3 seeds pooled. Spoken point: seed 0
+1. **QLoRA learns, and forgets a little.** Figure `learning_forgetting.png`. Headline: +3.4 GSM8K
+   [+0.8, +6.1], −1.1 MMLU [−1.8, −0.4] vs untrained 4-bit, 3 seeds pooled. Spoken point: seed 0
    alone overstated both; pooling was fixed in advance.
 2. **But it stays below the untrained bf16 model.** Figure `accuracy_by_step.png` with both dashed
-   baselines. Headline: 4-bit costs 15 points; QLoRA wins back about 4. Spoken point: fine-tuning
+   baselines. Headline: 4-bit costs 15 points; QLoRA wins back about 3.5. Spoken point: fine-tuning
    halves answer length; the hand check shows dropped steps, not bad arithmetic.
 3. **What QLoRA buys: memory, paid for in speed.** Tables A and B condensed: at 1.7B, 4.65 GB vs
    6.74 GB (LoRA) vs 17.23 GB (full FT, bf16), fp32 full FT out of memory; 30% slower per update,
