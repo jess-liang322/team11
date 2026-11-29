@@ -32,13 +32,13 @@ line (status `labeled`), none is truncated: the answer format is fully learned.
 
 | Question | Correct | Category | Note |
 |---|---|---|---|
-| 00788 | no | setup | answer 150, reference 100 |
+| 00788 | no | setup | ignores "he has $50" (150 − 50 = 100) |
 | 00861 | yes | | |
 | 00082 | yes | | |
-| 00530 | no | setup | wrong count of weeks at each workload |
-| 01047 | no | arithmetic | x + 4 + x/2 becomes "3x/2 + x"; also reports x + 4 instead of x |
-| 00995 | no | setup | first line is the right answer ($12), then adds a step and answers another quantity |
-| 00829 | no | setup | wrong weekly quantities |
+| 00530 | no | setup | counts 4 h for all 8 weeks instead of the 5 normal ones (5×4 + 10 + 6 = 36) |
+| 01047 | no | setup | equation x + 4 + x/2 = 19 leaves out the second set (x); the algebra then goes wrong too |
+| 00995 | no | setup | adds up the help received ($18) but never subtracts it from the $30 price (30 − 18 = 12) |
+| 00829 | no | setup | treats the 50,000 monthly total as week 1 (50,000 − 8,000 − 4,000 − 24,000 = 14,000) |
 | 00621 | yes | | |
 | 00976 | no | loses track | repeats days, contradicts itself, sums the wrong pieces |
 | 00733 | yes | | |
@@ -53,11 +53,12 @@ line (status `labeled`), none is truncated: the answer format is fully learned.
 | 00777 | no | loses track | mixes up costs and counts, then multiplies by $10 at the end |
 | 00429 | yes | | |
 
-**Wrong answers (13):** setup 7, arithmetic 3, loses track 3. The first 10 (seed 0) were read
-without the question text, so their categories come from the answer alone; the second 10 (seed 1)
-were read with the question. Print the question too when checking the other methods.
+**Wrong answers (13):** setup 8, arithmetic 2, loses track 3. Every wrong answer was checked
+against its question text (the first 10 were re-read with the questions; two first-pass notes
+were corrected, and 01047 moved from arithmetic to setup). Print the question when checking the
+other methods.
 
-**Reading:** about half of the mistakes are a skipped or misread step, not a calculation error.
+**Reading:** most of the mistakes (8 of 13) are a skipped or misread step, not a calculation error.
 This fits the Nov 28 finding (docs/decisions.md): fine-tuning on GSM8K's short human solutions
 cut answers from ~190 to ~90 new tokens, and the planning it drops is what multi-step questions
 need. Arithmetic slips and losing track also occur, so no single cause explains the errors.

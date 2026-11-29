@@ -71,8 +71,8 @@ preemption, which come from the GCP billing report].
 
 We read 20 randomly drawn QLoRA test answers (seed 0, final checkpoint) [`docs/hand_check.md`].
 The grader agreed with the human reading on all 20, and every answer used the trained
-`Final answer:` format with none truncated. Of the 13 wrong answers, 7 misread the question or
-dropped a step with correct arithmetic, 3 made an arithmetic or algebra slip, and 3 lost track in a
+`Final answer:` format with none truncated. Of the 13 wrong answers, 8 misread the question or
+dropped a step or condition with correct arithmetic, 2 made an arithmetic slip, and 3 lost track in a
 long answer. Most errors are thus missing reasoning rather than miscalculation, consistent with the
 shorter answers fine-tuning produced.
 
