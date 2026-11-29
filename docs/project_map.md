@@ -46,7 +46,13 @@ All GPU commands run on the VM, inside `tmux`, with the venv active and from the
 | Memory at 1.7B | `python scripts/memory_run.py --method <m>` (full FT also with `--precision bf16`) | rows in `results/runs.csv` | Yes |
 | Cost table (time, memory, $) | already logged by every run | `results/runs.csv` | No |
 | Learning-forgetting plot, "close" test | *TODO: plotting script* (reads `results/main_*.csv`; seed pooling as in decisions.md, Nov 28) | figure + table | No |
-| Inference latency/throughput, deployment cost | *TODO: inference benchmark script* (fixed prompts, batch 1 and batched) | table | Yes |
+| Inference latency/throughput, deployment cost | `python scripts/bench_inference.py --serve <bf16\|lora\|qlora>` (128 forced tokens; batch 1 and batch 128) | `results/inference/<serve>.json`, rows in `results/runs.csv` | Yes |
+
+**Before `eval_all.py`: check for pilot leftovers.** The Nov 26 pilots (20 updates, LR 2e-4 for LoRA/QLoRA, seed 0)
+saved `step4`–`step20` into the same folder as the sweep's seed-0 run (e.g. `checkpoints/qlora_lr0.0002_s0/`).
+Run `eval_all.py ... --dry-run` first; if it lists steps 4–20, move them aside (don't delete):
+`mkdir -p checkpoints/pilot_<m>_lr0.0002_s0 && mv checkpoints/<m>_lr0.0002_s0/step{4,8,12,16,20} checkpoints/pilot_<m>_lr0.0002_s0/`.
+Seed 0 should list only steps 87, 174, 261, 348, 435.
 
 ## Where things are written down
 - `docs/decisions.md`: every decision and **why**. Read this before changing a setting.
