@@ -64,7 +64,7 @@ TA: Prabakaran Chandran.
 7. Define "close": e.g., **QLoRA within 2 points of LoRA, with the paired 95% CI on the difference inside ±2.** (With 1,319 test questions, the CI may be ~±2 wide; pool seeds, and report "inconclusive" if it doesn't fit.)
 
 ## Experiment plan
-- Methods: full fine-tuning, LoRA, QLoRA (4-bit NF4 base + bf16 LoRA adapters). LoRA/QLoRA target all linear layers (`*_proj`).
+- Methods: full fine-tuning, LoRA, QLoRA (4-bit NF4 base with double quantization + fp32 LoRA adapters, bf16 compute). LoRA/QLoRA target all linear layers (`*_proj`).
 - Training: `scripts/train.py --method full|lora|qlora`: `NeMoAutoModelForCausalLM` + our own loop + `encode_training_row` (loss on answer + `<|im_end|>` only). Trainable weights fp32, compute bf16 autocast. Same flags for all methods: `gradient_checkpointing_enable()` called by us, `use_liger_kernel=False`, `use_sdpa_patching=False`. Full FT = no `peft_config`; QLoRA = `peft_config` + `quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16, ...)`.
 - Keep identical across methods: model + revision, data files, max length **512**, batch size, gradient checkpointing, sequence packing on/off, epochs, checkpoint schedule. Only method-specific settings and the LR differ.
 - LR sweep: 3 methods × ~3 LRs × 1 seed, selected on `validation.jsonl`. Centre the LoRA/QLoRA sweep near 10× the full-FT LR, but treat 10× as a starting point, not a rule (Biderman's best ratio was 5–10× and depends on rank and α scaling). State our α convention (pilot: rank 16, α = 32 = 2r). Keep batch size moderate and identical across methods: LoRA is less tolerant of large batches.

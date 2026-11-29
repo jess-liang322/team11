@@ -20,7 +20,10 @@ QLoRA recovers about a quarter of what 4-bit quantization costs: the untrained 4
 14.8 points below untrained bf16 on GSM8K, and QLoRA still ends **11.3 points [8.8, 13.8] below the
 untrained bf16 model**. This matches our validation finding that fine-tuning on GSM8K lowers accuracy
 relative to the untrained bf16 model while halving answer length (~190 to ~98 new tokens)
-[`docs/decisions.md`, Nov 28].
+[`docs/decisions.md`, Nov 28]. Unlike Biderman et al. (2024), who fine-tuned *base* Llama-2 models, we start
+from Qwen3-0.6B, which is already post-trained to reason at length; SFT on GSM8K's short human solutions
+mainly re-teaches the answer format (Week 8, LIMA), which explains why every method can end below the
+untrained model.
 
 QLoRA vs LoRA (pooled, "close" = 95% CI inside ±2 points): *[pending: LoRA seeds 1–2 and test eval]*.
 
@@ -31,8 +34,30 @@ saves little during training (peak 4.34 GB vs 5.00 GB for LoRA) and costs 30% mo
 (2.26 vs 1.74 s) [`results/runs.csv`]. At 1.7B the saving grows: 4.65 GB vs 6.74 GB for LoRA and
 17.23 GB for full FT in bf16, while full FT under our precision rule (fp32 trainable weights,
 ~16 bytes/parameter ≈ 27 GB) does not fit on the 24 GB L4 [`results/runs.csv`, 20-update memory
-runs]. The measured QLoRA–LoRA difference (2.1 GB) is close to the predicted one: frozen weights at
-~2 bytes/parameter in bf16 vs ~0.5 in 4-bit, × 1.7B ≈ 2.5 GB.
+runs]. The saving is predicted almost exactly by counting which weights are quantized. Qwen3 ties its
+input embedding to its output layer, and bitsandbytes leaves that matrix in bf16; only the linear
+layers become NF4 with double quantization (~0.516 bytes/parameter instead of 2, i.e. ~1.48 bytes
+saved per quantized parameter):
+
+| Model | Tied embedding (stays bf16) | Quantized linear params | Predicted saving | Measured (LoRA − QLoRA peak) |
+|---|---|---|---|---|
+| Qwen3-0.6B | 0.156B (26% of the model) | 0.440B | 0.65 GB | 0.66 GB training, 0.65 GB inference |
+| Qwen3-1.7B | 0.311B | 1.409B | 2.09 GB | 2.09 GB training |
+
+[parameter counts from the pinned checkpoints' safetensors headers, Nov 29]. This is the professor's
+point 6: at 0.6B a quarter of the weights can't be quantized, and the rest is small next to the
+activations. Peak memory of QLoRA at 0.6B (4.34 GB) breaks down as:
+
+| Part | Size |
+|---|---|
+| Frozen weights: 0.440B linear in NF4 (0.23 GB) + 0.156B tied embedding in bf16 (0.31 GB) | 0.54 GB |
+| Adapter: 10.1M fp32 parameters × 16 bytes (weights, gradients, AdamW moments) | 0.16 GB |
+| Activations, workspace, allocator overhead (the rest) | ~3.6 GB |
+
+LoRA's 5.00 GB has the same ~3.6 GB remainder on top of 1.19 GB of bf16 weights, which is a
+consistency check on the accounting (Week 6: ~16 bytes per trainable parameter, ~2 per frozen bf16
+parameter). Of the QLoRA paper's three components we use NF4 and double quantization; paged
+optimizers only absorb memory spikes, which a 10M-parameter optimizer state never causes here.
 
 **Table A. Training memory and speed (L4, batch 16, micro-batch 4, max length 512).**
 
@@ -61,7 +86,11 @@ Reading: at batch 1 a separate adapter nearly doubles latency and 4-bit adds ano
 a model this small is limited by per-layer kernel launches and dequantization, not arithmetic
 (batch-1 GPU use was ~24%). At batch 128 the differences shrink to 5–10%, as that fixed cost is
 shared by 128 sequences. For deployment, LoRA should be merged unless one base serves many adapters
-(Week 7); QLoRA's adapter can't be merged into a 4-bit base without changing the evaluated model.
+(Week 7). That is where adapters pay off: each task adds a 39 MB adapter file (our checkpoints) instead
+of a 1.2 GB bf16 model per task for full FT, and servers such as vLLM or LoRAX switch adapters per
+request on one shared base. QLoRA's adapter can't be merged into the 4-bit base without re-quantizing
+the merged weights, which changes the model (in HW3, merging then NF4-quantizing dropped GSM8K from
+0.333 to 0.240), so it is served and evaluated unmerged in 4-bit, as the professor asked.
 
 Total cost of the QLoRA workstream: 5.6 GPU-hours, $1.57 at Spot prices, of which the test
 evaluation was 4.3 h / $1.20 [`results/runs.csv`; excludes idle VM time and runs lost to
@@ -82,7 +111,8 @@ grader would move the baseline by at most 0.08 points [`docs/decisions.md`, Nov 
 
 ## Limitations to state
 
-- One epoch; QLoRA's GSM8K curve is still rising at the last checkpoint.
+- One epoch; QLoRA's GSM8K curve is still rising at the last checkpoint. Training itself is very
+  repeatable: mean loss over the last 20 updates is 0.576 / 0.565 / 0.571 for seeds 0 / 1 / 2.
 - The validation gain (+8.8 vs 4-bit, n = 500, seed 0) is larger than the test gain (+3.4 pooled):
   the LR was chosen as the best of three on validation, so validation is optimistic. Test is reported.
 - Untrained bf16 scores 63.4% on validation (carved from GSM8K train) vs 56.5% on test: Qwen3 may
