@@ -38,7 +38,7 @@ New to the repo? Start with [docs/project_map.md](docs/project_map.md): how each
 | 2 | `pytest tests/`: grader rules, data hashes, chat-template prefix check, loss mask | **No** | Laptop and VM |
 | 3 | `notebooks/02_nemo_pilot.ipynb`: 10 LoRA updates on 32 examples, save/reload, answer 8 questions | **Yes** | Colab or VM |
 | 4 | `scripts/train.py --method full\|lora\|qlora`; `scripts/sweep.py` for the LR sweep | **Yes** (L4) | VM |
-| 5 | `eval_gsm8k.py`, `eval_mmlu.py`, `eval_all.py`, `memory_run.py` (see the project map); plot and inference benchmark (TODO) | Eval: yes · stats/plot: no | VM / laptop |
+| 5 | `eval_gsm8k.py`, `eval_mmlu.py`, `eval_all.py`, `memory_run.py` (see the project map); `bench_inference.py`, `compare_methods.py`, `plot_results.py` | Eval: yes · stats/plot: no | VM / laptop |
 
 ### Laptop setup (Mac, no GPU)
 ```bash
@@ -150,6 +150,10 @@ src/team11/                     shared code: formatting (prompts, loss mask), gr
 scripts/train.py, sweep.py      training and the LR sweep
 scripts/eval_gsm8k.py, eval_mmlu.py, eval_all.py   evaluation (one model / all checkpoints of a method)
 scripts/memory_run.py           1.7B memory-only runs
+scripts/bench_inference.py      inference speed and $/1M tokens per serving setup
+scripts/compare_methods.py      seed-pooled results and the "close" test (CPU, needs answer files)
+scripts/plot_results.py         report figures from the committed CSVs (laptop)
+figures/                        report figures
 scripts/regrade_gsm8k.py        re-score saved answers after a grader change (no GPU)
 scripts/check_*.py, patch_nemo_lora_kernel.py, qlora_smoke_test.py   environment and one-time checks
 results/runs.csv                one row per kept run: GPU, time, peak memory, dollars, git commit

@@ -45,7 +45,8 @@ All GPU commands run on the VM, inside `tmux`, with the venv active and from the
 | Learning vs forgetting per checkpoint | `python scripts/eval_all.py --method <m> --lr <best>` | `results/main_<m>.csv` | Yes |
 | Memory at 1.7B | `python scripts/memory_run.py --method <m>` (full FT also with `--precision bf16`) | rows in `results/runs.csv` | Yes |
 | Cost table (time, memory, $) | already logged by every run | `results/runs.csv` | No |
-| Learning-forgetting plot, "close" test | *TODO: plotting script* (reads `results/main_*.csv`; seed pooling as in decisions.md, Nov 28) | figure + table | No |
+| Seed-pooled results, "close" test | `python scripts/compare_methods.py` (VM: needs the answer files; `--lr full=<lr>` once full FT's LR is set) | `results/comparison.csv` | No (CPU) |
+| Learning-forgetting plot, accuracy per checkpoint | `python scripts/plot_results.py` (laptop; reads `results/main_*.csv` and `results/comparison.csv`) | `figures/*.png` | No |
 | Inference latency/throughput, deployment cost | `python scripts/bench_inference.py --serve <bf16\|lora\|qlora>` (128 forced tokens; batch 1 and batch 128) | `results/inference/<serve>.json`, rows in `results/runs.csv` | Yes |
 
 **Before `eval_all.py`: check for pilot leftovers.** The Nov 26 pilots (20 updates, LR 2e-4 for LoRA/QLoRA, seed 0)
