@@ -34,20 +34,7 @@ Helper scripts (run once or rarely): `check_gpu_env.py` and `patch_nemo_lora_ker
 change, no GPU).
 
 ## Which command produces which result
-All GPU commands run on the VM, inside `tmux`, with the venv active and from the repo root.
-
-| Result in the slides/report | Command | Output | GPU? |
-|---|---|---|---|
-| Untrained baselines (GSM8K) | `python scripts/eval_gsm8k.py --baseline bf16 --split test` (and `--baseline 4bit`) | `results/gsm8k/base-*/` | Yes |
-| Untrained baselines (MMLU) | `python scripts/eval_mmlu.py --baseline bf16` (and `--baseline 4bit`) | `results/mmlu/base-*/` | Yes |
-| LR sweep table | `python scripts/sweep.py --method <m> --lrs ...` | summary printed at the end; `results/gsm8k/<run>-step435/` | Yes |
-| Main runs, seeds 1–2 | `python scripts/train.py --method <m> --lr <best> --seed 1` (then 2) | `checkpoints/<m>_lr<best>_s<seed>/` | Yes |
-| Learning vs forgetting per checkpoint | `python scripts/eval_all.py --method <m> --lr <best>` | `results/main_<m>.csv` | Yes |
-| Memory at 1.7B | `python scripts/memory_run.py --method <m>` (full FT also with `--precision bf16`) | rows in `results/runs.csv` | Yes |
-| Cost table (time, memory, $) | already logged by every run | `results/runs.csv` | No |
-| Seed-pooled results, "close" test | `python scripts/compare_methods.py` (VM: needs the answer files; `--lr full=<lr>` once full FT's LR is set) | `results/comparison.csv` | No (CPU) |
-| Learning-forgetting plot, accuracy per checkpoint | `python scripts/plot_results.py` (laptop; reads `results/main_*.csv` and `results/comparison.csv`) | `figures/*.png` | No |
-| Inference latency/throughput, deployment cost | `python scripts/bench_inference.py --serve <bf16\|lora\|qlora>` (128 forced tokens; batch 1 and batch 128) | `results/inference/<serve>.json`, rows in `results/runs.csv` | Yes |
+See the README's **Reproduce the results** table (one place, so it can't drift). All GPU commands run on the VM, inside `tmux` or with `nohup`, with the venv active and from the repo root.
 
 **Before `eval_all.py`: check for pilot leftovers.** The Nov 26 pilots (20 updates, LR 2e-4 for LoRA/QLoRA, seed 0)
 saved `step4`–`step20` into the same folder as the sweep's seed-0 run (e.g. `checkpoints/qlora_lr0.0002_s0/`).
