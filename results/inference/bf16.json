@@ -1,0 +1,14 @@
+{
+  "serve": "bf16",
+  "new_tokens": 128,
+  "latency_s_median": 4.762323858999935,
+  "latency_ms_per_token": 37.20565514843699,
+  "batch_size": 128,
+  "throughput_tokens_per_s": 1032.8405703946216,
+  "usd_per_million_tokens": {
+    "spot": 0.07530472757093665,
+    "on-demand": 0.19095127348344645
+  },
+  "peak_gpu_gb": 5.960799744,
+  "gpu": "NVIDIA L4"
+}

@@ -1,0 +1,14 @@
+{
+  "serve": "lora",
+  "new_tokens": 128,
+  "latency_s_median": 8.890112439000006,
+  "latency_ms_per_token": 69.45400342968755,
+  "batch_size": 128,
+  "throughput_tokens_per_s": 982.524310482555,
+  "usd_per_million_tokens": {
+    "spot": 0.07916117387424049,
+    "on-demand": 0.20073011946682406
+  },
+  "peak_gpu_gb": 6.000973312,
+  "gpu": "NVIDIA L4"
+}
