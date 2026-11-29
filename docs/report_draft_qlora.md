@@ -1,0 +1,99 @@
+# Draft: QLoRA results for the report and slides (Nov 29)
+
+Draft text for the QLoRA parts of the report (NeurIPS, 6–8 pages) and the Dec 9 slides. Every
+number comes from a committed file, named in brackets. Comparisons with LoRA and full FT are left
+as *[pending]* until their test evaluations exist; fill them in from `results/comparison.csv`.
+
+## Report: results paragraph (QLoRA)
+
+QLoRA (rank 16, all linear layers, 4-bit NF4 base, LR 2e-4 chosen on validation) was trained for one
+epoch with three seeds and evaluated in 4-bit on the GSM8K test set (n = 1,319) and 5-shot MMLU
+(n = 14,042). Pooling the three seeds per question, QLoRA reaches **45.1%** on GSM8K, **+3.7 points
+[95% CI +1.0, +6.3]** over the untrained 4-bit model, and **43.5%** on MMLU, **−1.1 points [−1.8, −0.4]**
+below it (paired bootstrap over questions) [`results/comparison.csv`]. The seeds differ by up to
+2.4 points on GSM8K (45.9, 43.6, 45.9) and 1.0 on MMLU; seed 0 alone would overstate both the gain
+(+4.5) and the forgetting (−1.6), which is why seeds are pooled by a rule fixed before any test
+result. Over training (seed 0), GSM8K first drops below the baseline (−3.2 at step 87), then rises
+steadily to +4.5 at step 435 without levelling off, while MMLU falls by up to 2.0 points by step 348
+and stays roughly flat after step 261 [`results/main_qlora.csv`, `figures/learning_forgetting.png`].
+QLoRA recovers about a quarter of what 4-bit quantization costs: the untrained 4-bit model is
+15.0 points below untrained bf16 on GSM8K, and QLoRA still ends **11.3 points [8.8, 13.8] below the
+untrained bf16 model**. This matches our validation finding that fine-tuning on GSM8K lowers accuracy
+relative to the untrained bf16 model while halving answer length (~190 to ~98 new tokens)
+[`docs/decisions.md`, Nov 28].
+
+QLoRA vs LoRA (pooled, "close" = 95% CI inside ±2 points): *[pending: LoRA seeds 1–2 and test eval]*.
+
+## Report: cost paragraph and tables
+
+QLoRA's saving is memory; its price is speed. At 0.6B the frozen weights are small, so QLoRA
+saves little during training (peak 4.34 GB vs 5.00 GB for LoRA) and costs 30% more time per update
+(2.26 vs 1.74 s) [`results/runs.csv`]. At 1.7B the saving grows: 4.65 GB vs 6.74 GB for LoRA and
+17.23 GB for full FT in bf16, while full FT under our precision rule (fp32 trainable weights,
+~16 bytes/parameter ≈ 27 GB) does not fit on the 24 GB L4 [`results/runs.csv`, 20-update memory
+runs]. The measured QLoRA–LoRA difference (2.1 GB) is close to the predicted one: frozen weights at
+~2 bytes/parameter in bf16 vs ~0.5 in 4-bit, × 1.7B ≈ 2.5 GB.
+
+**Table A. Training memory and speed (L4, batch 16, micro-batch 4, max length 512).**
+
+| Model | Method | Peak GPU memory | s / update |
+|---|---|---|---|
+| Qwen3-0.6B | Full FT (fp32 weights) | 13.32 GB | 1.63 |
+| Qwen3-0.6B | LoRA | 5.00 GB | 1.74 |
+| Qwen3-0.6B | QLoRA | 4.34 GB | 2.26 |
+| Qwen3-1.7B | Full FT (fp32 weights) | out of memory (> 22.95 GB) | — |
+| Qwen3-1.7B | Full FT (bf16, memory reference only) | 17.23 GB | 2.12 |
+| Qwen3-1.7B | LoRA | 6.74 GB | 1.93 |
+| Qwen3-1.7B | QLoRA | 4.65 GB | 2.50 |
+
+0.6B full FT is the 20-update pilot; 0.6B LoRA and QLoRA are the seed-0 main runs.
+
+**Table B. Inference, Qwen3-0.6B, every model forced to generate 128 tokens on the same GSM8K
+prompts** [`results/inference/*.json`].
+
+| Serving setup | Batch 1 latency | Batch 128 throughput | $ / 1M tokens (Spot / on-demand) | Peak GPU |
+|---|---|---|---|---|
+| bf16, no adapter (= full FT, or LoRA merged) | 37.2 ms/token | 1,033 tok/s | 0.075 / 0.191 | 5.96 GB |
+| bf16 base + LoRA adapter (unmerged) | 69.5 ms/token | 983 tok/s | 0.079 / 0.201 | 6.00 GB |
+| 4-bit base + QLoRA adapter | 92.2 ms/token | 930 tok/s | 0.084 / 0.212 | 5.35 GB |
+
+Reading: at batch 1 a separate adapter nearly doubles latency and 4-bit adds another third, because
+a model this small is limited by per-layer kernel launches and dequantization, not arithmetic
+(batch-1 GPU use was ~24%). At batch 128 the differences shrink to 5–10%, as that fixed cost is
+shared by 128 sequences. For deployment, LoRA should be merged unless one base serves many adapters
+(Week 7); QLoRA's adapter can't be merged into a 4-bit base without changing the evaluated model.
+
+Total cost of the QLoRA workstream: 5.6 GPU-hours, $1.57 at Spot prices, of which the test
+evaluation was 4.3 h / $1.20 [`results/runs.csv`; excludes idle VM time and runs lost to
+preemption, which come from the GCP billing report].
+
+## Report: hand check paragraph
+
+We read 20 randomly drawn QLoRA test answers (seed 0, final checkpoint) [`docs/hand_check.md`].
+The grader agreed with the human reading on all 20, and every answer used the trained
+`Final answer:` format with none truncated. Of the 13 wrong answers, 7 misread the question or
+dropped a step with correct arithmetic, 3 made an arithmetic or algebra slip, and 3 lost track in a
+long answer. Most errors are thus missing reasoning rather than miscalculation, consistent with the
+shorter answers fine-tuning produced.
+
+## Limitations to state
+
+- One epoch; QLoRA's GSM8K curve is still rising at the last checkpoint.
+- The validation gain (+8.8 vs 4-bit, n = 500, seed 0) is larger than the test gain (+3.7 pooled):
+  the LR was chosen as the best of three on validation, so validation is optimistic. Test is reported.
+- Untrained bf16 scores 63.4% on validation (carved from GSM8K train) vs 56.5% on test: Qwen3 may
+  have seen GSM8K train in pretraining.
+- Inference numbers use Hugging Face `generate` at one model size; a serving engine (vLLM) would be
+  faster, and the gaps may differ.
+
+## Slides: QLoRA part (2–3 slides)
+
+1. **QLoRA learns, and forgets a little.** Figure `learning_forgetting.png`. Headline: +3.7 GSM8K
+   [+1.0, +6.3], −1.1 MMLU [−1.8, −0.4] vs untrained 4-bit, 3 seeds pooled. Spoken point: seed 0
+   alone overstated both; pooling was fixed in advance.
+2. **But it stays below the untrained bf16 model.** Figure `accuracy_by_step.png` with both dashed
+   baselines. Headline: 4-bit costs 15 points; QLoRA wins back about 4. Spoken point: fine-tuning
+   halves answer length; the hand check shows dropped steps, not bad arithmetic.
+3. **What QLoRA buys: memory, paid for in speed.** Tables A and B condensed: at 1.7B, 4.65 GB vs
+   6.74 GB (LoRA) vs 17.23 GB (full FT, bf16), fp32 full FT out of memory; 30% slower per update,
+   ~10% lower serving throughput.
