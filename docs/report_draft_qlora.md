@@ -94,7 +94,13 @@ the merged weights, which changes the model (in HW3, merging then NF4-quantizing
 
 Total cost of the QLoRA workstream: 5.6 GPU-hours, $1.57 at Spot prices, of which the test
 evaluation was 4.3 h / $1.20 [`results/runs.csv`; excludes idle VM time and runs lost to
-preemption, which come from the GCP billing report].
+preemption, which come from the GCP billing report]. Kira's GCP billing account (all of Kira's runs:
+setup, pilots, both LR sweeps, QLoRA main runs and evaluation, benchmarks, memory runs) shows **$12.82
+for Nov 1–29, fully covered by course credits** ($0 paid; billing data can lag about a day). The
+jobs themselves account for $2.04 in `results/runs.csv`; the other ~$10.8 (84%) is idle VM time
+during setup and debugging, disk storage, runs lost to Spot preemption, and on-demand pricing on
+Nov 26. That overhead is the practical cost of doing this on a cloud GPU and belongs in the cost
+analysis next to the per-run numbers.
 
 ## Report: hand check paragraph
 
