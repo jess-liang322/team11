@@ -13,7 +13,7 @@
 set -euo pipefail
 
 if [ -z "${NO_SHUTDOWN:-}" ]; then
-  trap 'echo "=== $(date) finished (exit $?); shutting down in 2 min (sudo shutdown -c to cancel) ==="; sudo shutdown -h +2' EXIT
+  trap 'code=$?; echo "=== $(date) finished (exit $code); shutting down in 2 min (sudo shutdown -c to cancel) ==="; sudo shutdown -h +2' EXIT
 fi
 
 LRS=(5e-6 1e-5 2e-5)

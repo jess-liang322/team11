@@ -106,7 +106,14 @@ def load_for_eval(checkpoint=None, baseline=None):
     Returns (model, name, info); name is used for the results folder.
     """
     if checkpoint:
-        model, _, info = load_checkpoint(checkpoint)
+        model, cfg, info = load_checkpoint(checkpoint)
+        if cfg.method == "full":
+            # Full FT trains fp32 master weights; evaluate in bf16 like the bf16 baseline and the
+            # LoRA base. In fp32 the KV cache doubles and GSM8K at batch 128 runs out of memory
+            # on the L4 (Nov 30: OOM at 21.7 of 22 GB).
+            import torch
+            model = model.to(torch.bfloat16)
+            info = {**info, "eval_dtype": "bf16"}
         folder = Path(checkpoint)
         return model, f"{folder.parent.name}-{folder.name}", info
     if baseline not in ("bf16", "4bit"):
