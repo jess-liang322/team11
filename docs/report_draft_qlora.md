@@ -29,8 +29,21 @@ and in 20/30, 33/42 and 24/34 for seeds 0/1/2 at step 435. The endings we read o
 model is different: only 4 of its 23 cut-off answers repeat; the other 19 are long reasoning
 (LaTeX, variable set-up, "let's try a different approach") that ran out of room. The limit therefore
 affects the two sides unequally, so we re-ran the untrained models and QLoRA seed 0 (step 435) with a
-2,048-token limit: *[result pending: baseline 4-bit X% → Y%, QLoRA seed 0 X% → Y%, gain +X → +Y]*
-[`results/gsm8k_tokens2048/`]. The step-87 dip (−3.4 [−6.4, −0.5], seed 0) is mostly answers that
+2,048-token limit [`results/gsm8k_tokens2048/check_token_limit.txt`]. The limit itself barely
+mattered: of the answers cut off at 512, only 2 (untrained 4-bit), 3 (untrained bf16) and 0 (QLoRA,
+all 30 still looping at 2,048) became correct, at most 0.23 points per model. QLoRA's gain over
+untrained 4-bit is +4.2 [+1.3, +7.2] at 512 and +5.0 [+2.0, +8.1] at 2,048 (seed 0); the gap to
+untrained bf16 is −10.5 and −11.8. The re-run also exposed a second, larger effect: it had to use
+batch 32 instead of 128 (the KV cache for 128 × 2,048 tokens does not fit in 24 GB), and that alone
+changed answers that never reached the limit. Only 35–40% of the untrained models' and 68% of QLoRA's
+completed answers came out with identical text, and 5–10% changed grade, in both directions (e.g.
+untrained 4-bit: 59 wrong→right, 68 right→wrong). Greedy decoding is not bit-identical across batch
+sizes: padding and batch shape change the GPU arithmetic slightly, a near-tie between two tokens can
+flip, and the answer then diverges; long answers diverge more often. Every main evaluation used
+batch 128 for every model, so comparisons are like-for-like, but a single evaluation carries roughly
+±1 point of noise that the bootstrap CI does not include (untrained bf16 moved +1.4 points from batch
+size alone). Changing both the limit and the batch size moved the gain by +0.8 and the gap to bf16 by
+−1.2; no conclusion changes. The step-87 dip (−3.4 [−6.4, −0.5], seed 0) is mostly answers that
 loop rather than answers that are cut short; one reading, not tested, is that the model has picked
 up GSM8K's short step-by-step style but not yet when to stop. The fallback rule (last number in the
 answer) still graded 5 of the 81 step-87 cut-off answers as correct, and 2/1/0 per seed at
@@ -166,7 +179,9 @@ grader would move the baseline by at most 0.08 points [`docs/decisions.md`, Nov 
   (3) noise: validation has n = 500 (95% CI about ±4.4 points). Test is what we report.
 - Untrained bf16 scores 63.4% on validation (carved from GSM8K train) vs 56.5% on test: Qwen3 may
   have seen GSM8K train in pretraining.
-- All GSM8K accuracies use a 512-token answer limit; see the 2,048-token check above.
+- All GSM8K accuracies use a 512-token answer limit (at most 0.23 points per model, checked at 2,048)
+  and batch 128 for every model; greedy answers change with batch size (about ±1 point per
+  evaluation, not in the CIs; see the 2,048-token check above).
 - Inference numbers use Hugging Face `generate` at one model size; a serving engine (vLLM) would be
   faster, and the gaps may differ.
 
