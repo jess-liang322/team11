@@ -1,0 +1,16 @@
+
+base-4bit: 41.70% at 512 -> 41.17% at 2048 (-0.53)
+  cut off at 512: 23; at 2048 these finished 22, wrong->right 2, right->wrong 0; still cut off at 2048: 3
+  ended before 512: 1296; identical text 450 (34.7%); grade changed 127 (batch-size noise: +59 / -68)
+
+base-bf16: 56.48% at 512 -> 57.92% at 2048 (+1.44)
+  cut off at 512: 17; at 2048 these finished 17, wrong->right 3, right->wrong 0; still cut off at 2048: 3
+  ended before 512: 1302; identical text 525 (40.3%); grade changed 122 (batch-size noise: +69 / -53)
+
+qlora_lr0.0002_s0-step435: 45.94% at 512 -> 46.17% at 2048 (+0.23)
+  cut off at 512: 30; at 2048 these finished 7, wrong->right 0, right->wrong 1; still cut off at 2048: 30
+  ended before 512: 1289; identical text 870 (67.5%); grade changed 64 (batch-size noise: +34 / -30)
+
+qlora_lr0.0002_s0-step435 minus each baseline, points [paired 95% CI], seed 0:
+  vs base-4bit  512: +4.25 [+1.29, +7.20]   2048: +5.00 [+1.97, +8.11]
+  vs base-bf16  512: -10.54 [-13.42, -7.66]   2048: -11.75 [-14.63, -8.87]
