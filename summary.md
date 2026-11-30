@@ -1,6 +1,6 @@
-# CLAUDE.md: Team 11, COMS 4995 Project 9
+# summary.md: Team 11, COMS 4995 Project 9
 
-Context for Claude Code. Put this file in the repo root (`team11/CLAUDE.md`).
+Project summary and current status (renamed from CLAUDE.md on Nov 27). Claude Code does not load this file automatically: tell a new session to read `summary.md` first.
 
 ## How to work with me
 - This is my team's **first** fine-tuning project. The concepts and tools (GCP, NeMo, LoRA, Git) are new to us.
@@ -18,7 +18,7 @@ COMS 4995 Foundation Model Engineering (Columbia, Prof. Riccardo Miotto), group 
 
 ## Team (5 members; each has $100 GCP credits)
 Candis Wu (cw3817), Nikolaj Kim (nkk2133), Kira Jackson (kj2719), Srinidhi Sathish (ss6340), Jiasong Liang (jl7650).
-Workstreams (each person leads one; the team has assigned them, not tracked in the repo; Kira leads LoRA/QLoRA; name all leads in the slides/report, as the professor asked): data preparation, full fine-tuning, LoRA/QLoRA implementation, benchmark evaluation, resource measurement and analysis.
+Workstreams (each person leads one; the team has assigned them, not tracked in the repo; name all leads in the slides/report, as the professor asked): data preparation, full fine-tuning, LoRA/QLoRA implementation, benchmark evaluation, resource measurement and analysis.
 TA: Prabakaran Chandran.
 
 ## Deadlines
@@ -64,16 +64,17 @@ TA: Prabakaran Chandran.
 7. Define "close": e.g., **QLoRA within 2 points of LoRA, with the paired 95% CI on the difference inside ±2.** (With 1,319 test questions, the CI may be ~±2 wide; pool seeds, and report "inconclusive" if it doesn't fit.)
 
 ## Experiment plan
-- Methods: full fine-tuning, LoRA, QLoRA (4-bit NF4 base + bf16 LoRA adapters). LoRA/QLoRA target all linear layers (`*_proj`).
+- Methods: full fine-tuning, LoRA, QLoRA (4-bit NF4 base with double quantization + fp32 LoRA adapters, bf16 compute). LoRA/QLoRA target all linear layers (`*_proj`).
 - Training: `scripts/train.py --method full|lora|qlora`: `NeMoAutoModelForCausalLM` + our own loop + `encode_training_row` (loss on answer + `<|im_end|>` only). Trainable weights fp32, compute bf16 autocast. Same flags for all methods: `gradient_checkpointing_enable()` called by us, `use_liger_kernel=False`, `use_sdpa_patching=False`. Full FT = no `peft_config`; QLoRA = `peft_config` + `quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16, ...)`.
 - Keep identical across methods: model + revision, data files, max length **512**, batch size, gradient checkpointing, sequence packing on/off, epochs, checkpoint schedule. Only method-specific settings and the LR differ.
 - LR sweep: 3 methods × ~3 LRs × 1 seed, selected on `validation.jsonl`. Centre the LoRA/QLoRA sweep near 10× the full-FT LR, but treat 10× as a starting point, not a rule (Biderman's best ratio was 5–10× and depends on rank and α scaling). State our α convention (pilot: rank 16, α = 32 = 2r). Keep batch size moderate and identical across methods: LoRA is less tolerant of large batches.
-- Main runs: 3 methods × 3 seeds at the best LR, checkpoints at e.g. ¼, ½, 1, 2 epochs.
-- Evaluate every checkpoint: GSM8K test (greedy decoding, max_new_tokens ~512; grader takes the first number on the last `Final answer:` line) + MMLU (log-likelihood; use the same chat-template setting for all models).
-- *Stretch (after Dec 1 only):* MMLU **by generation** as well, to separate format drift from real forgetting.
-- Baselines: untrained Qwen3-0.6B (bf16) for full FT/LoRA; untrained **4-bit** Qwen3-0.6B for QLoRA (separates quantization damage from training effects).
-- Statistics: paired bootstrap 95% CIs on accuracy differences across test questions.
-- Memory-only runs at Qwen3-1.7B for all three methods (short runs, record peak memory + step time). *Stretch:* Qwen3-4B.
+- Main runs: 3 methods × 3 seeds at the best LR, 1 epoch, 5 checkpoints (after 20/40/60/80/100% of the run; decisions.md Nov 26).
+- Evaluate on test (`eval_all.py`): seed 0 at all 5 checkpoints (learning-forgetting curve), seeds 1–2 at the final checkpoint. GSM8K test (greedy, max_new_tokens 512) + MMLU (all 14,042 questions, 5-shot, log-likelihood, harness format, plain text for every model; verified against lm-evaluation-harness by Nikolaj, Nov 28).
+- Baselines: untrained Qwen3-0.6B (bf16) for full FT/LoRA; untrained **4-bit** Qwen3-0.6B for QLoRA (separates quantization damage from training effects). The untrained model is also the prompting baseline every method must beat (Week 7).
+- Statistics: paired bootstrap 95% CIs over test questions; 3 seeds pooled per question (rule fixed Nov 28 in decisions.md, before any test results).
+- Memory-only runs at Qwen3-1.7B for all three methods (20 updates; full FT also in bf16 as a memory reference).
+- Cost: training time/memory from `runs.csv`; a fixed inference benchmark (batch-1 latency, batched throughput) per method; deployment $/1M tokens, incl. multi-adapter serving (Week 7); predicted vs measured memory (Week 6).
+- *Cut Nov 28:* MMLU by generation, Qwen3-4B, LoRA rank ablation (future work in the report).
 - Rough budget: ~60 L4-hours (~$43 on-demand, less on Spot). Team cap $300 of $500.
 
 ## Known risks / checks
@@ -98,6 +99,7 @@ TA: Prabakaran Chandran.
 - Project name `coms4995-fme` (each member uses their own project ID; never commit it), linked to the education billing account with the course credits. Region **us-central1**.
 - Compute Engine API enabled. Quotas approved: `GPUS_ALL_REGIONS`=1, `NVIDIA_L4_GPUS`=1, `PREEMPTIBLE_NVIDIA_L4_GPUS`=1.
 - Columbia org: VMs use **no external IP**. Cloud NAT gives outbound internet; SSH goes through the IAP tunnel. Created: firewall rule `allow-iap-ssh` (tcp:22 from 35.235.240.0/20), router `nat-router`, NAT `nat-config`. (CRF has a "Cloud NAT Configuration Instructions" doc; follow it if anything differs.)
+- **Current VM (Nov 27): `team11-l4-2`**, Spot, us-central1-a, cloned from snapshot `team11-l4-snap` after an L4 stockout everywhere on-demand (see docs/decisions.md). Use `team11-l4-2` in every start/ssh/stop command. Old `team11-l4` is stopped; delete it (keep the snapshot) once the clone is confirmed. Previous VM notes:
 - **VM `team11-l4` exists** (Nov 25): us-central1-a, g2-standard-4 + L4 (**switched from Spot to on-demand Nov 26**, $0.71/h, after 4 Spot reclaims; us-central1-a then had an L4 stockout; if it persists, move the disk to -b/-c via snapshot), image family `common-cu129-ubuntu-2204-nvidia-580`, 200 GB disk. **Stop it when not in use.** Budget alerts set (50/75/90% of $100, credits excluded, alerts only, no cap enforcement).
 - VM has its own SSH key (`~/.ssh/id_ed25519`, added to Kira's GitHub as `team11-l4-vm`; delete it at project end). Repo cloned at `~/team11` on branch `kira-qlora` (renamed from `cleanup` Nov 25); venv at `~/venv`; run work inside `tmux attach -t main`.
 - I use **Cloud Shell** (browser terminal in the console) for gcloud commands.
@@ -134,22 +136,7 @@ Use `tmux` on the VM so jobs survive disconnects. Save checkpoints to the bucket
 - Spending tracked in `results/runs.csv` (one row per run).
 
 ## Repo layout
-Exists now: `CLAUDE.md`, `README.md`, `.gitignore`, `pyproject.toml`, `requirements.txt`, `notebooks/`, `src/team11/`, `tests/`, `docs/decisions.md`. Everything else is planned.
-```
-CLAUDE.md          this file
-README.md          overview, setup, (TODO) reproduction commands
-.gitignore         excludes data/, checkpoints/, weights, .env, venvs
-pyproject.toml     makes `team11` importable (`pip install -e .`); no dependencies on purpose
-requirements.txt   Mac env (transformers==5.18.0)
-requirements-gpu.txt  exact GPU env from the L4 VM (uv, Python 3.12)
-notebooks/         01_data_prep.ipynb (no GPU), 02_nemo_pilot.ipynb (GPU)
-src/team11/        formatting.py, grading.py (shared by all notebooks/scripts)
-configs/           TODO: per-method settings for our own training script (shared settings identical)
-scripts/           check_gpu_env.py, patch_nemo_lora_kernel.py; TODO: train, GSM8K eval, MMLU eval, memory, bootstrap
-results/runs.csv   TODO: per-run log
-docs/decisions.md  decision log (TA reviews decision history)
-tests/             test_grading.py, test_formatting.py, test_data.py (data tests skip if data/ absent)
-```
+See the README's "Repo layout" and `docs/project_map.md` (which command produces which result). Analysis scripts written Nov 29: `compare_methods.py` (seed pooling + "close" test), `plot_results.py` (figures), `bench_inference.py`.
 
 ## Timeline (revised Nov 25)
 - **Fri Nov 27:** VM up; full FT, LoRA and QLoRA pilots on the L4 (record step time + peak memory; confirm checkpoints reload, incl. 4-bit + adapter); baselines (GSM8K with parse-status counts; MMLU log-likelihood). **NeMo gate:** all three pilots run, or switch to HF + PEFT.
@@ -161,12 +148,16 @@ tests/             test_grading.py, test_formatting.py, test_data.py (data tests
 ## Immediate next tasks
 1. ~~Split the notebook; relax the grader; add the chat-template prefix check; LoRA on all linear layers.~~ Done Nov 25.
 2. ~~Move shared code into `src/team11/`; tests; `requirements.txt`.~~ Done Nov 25.
-3. ~~README; commit + push; open PR.~~ PR #1 (`kira-qlora` → `main`) is open with an updated description (Nov 26). PR #2 = Nikolaj's `add-grading`; its `\boxed` idea is merged into the shared grader; asked him to review #1 and close #2. README reproduction commands still TODO.
+3. ~~README; commit + push; open PR.~~ PR #1 (`kira-qlora` → `main`) **merged by Nikolaj Nov 27**. New work goes on branch `kira-lr-sweep` (from the updated `main`); the VM should switch to it too. PR #2 = Nikolaj's `add-grading`; its `\boxed` idea is merged into the shared grader; confirm it's closed. README reproduction commands still TODO.
 4. Workstream leads: the team has assigned them; don't track roles in docs/decisions.md.
 5. ~~VM: create, environment, checks, pytest.~~ Done Nov 25. Still to do: the shared bucket; upload `gsm8k_prepared/`.
 6. ~~`scripts/train.py`; pilots for all three on the L4.~~ Done Nov 26: NeMo gate passed.
 7. ~~Scripts: GSM8K eval, MMLU (log-likelihood, harness format, own scorer), paired bootstrap, run logging.~~ Done Nov 26: `eval_gsm8k.py`, `eval_mmlu.py`, `regrade_gsm8k.py`, `sweep.py`, `team11.stats`, `team11.runlog` (every finished run appends to `results/runs.csv`; add rows only from the VM). GSM8K test baselines done: bf16 56.5%, 4-bit 41.5% (paired +15.0 [12.3, 17.7]).
-8. **Next (Kira, QLoRA/LoRA):** when the VM starts: `git pull`, rerun `python scripts/sweep.py --method qlora --lrs 1e-4 2e-4 4e-4 && python scripts/sweep.py --method lora --lrs 1e-4 2e-4 4e-4` (resumable); MMLU quick check (`eval_mmlu.py --baseline bf16 --limit 500`), then full bf16 + 4bit MMLU baselines; then seeds 1–2 at the best LRs; evaluate all checkpoints. Still to write: `memory_run.py` (Qwen3-1.7B, point 6), an evaluate-all-checkpoints script; one-time MMLU check against the real lm-eval harness.
+8. ~~LoRA + QLoRA LR sweeps~~ Done Nov 27 on `team11-l4-2` (validation, n=500, seed 0): LoRA 1e-4 50.8% · **2e-4 53.8%** · 4e-4 52.0%; QLoRA 1e-4 48.4% · **2e-4 53.4%** · 4e-4 51.0%. Best = 2e-4 for both (20× full FT's 1e-5, or 10× if full FT's sweep picks 2e-5; CIs overlap heavily, say so). Committed Nov 28 (`a7eb10c`); chosen LR recorded in docs/decisions.md.
+9. **Nov 28 (Kira), in order:** ~~commit sweep results~~ (done); GSM8K **validation** baselines bf16 + 4-bit (running; the existing 4-bit validation file was a 50-question `--limit` check and gets overwritten) to see whether fine-tuning helps at all; **confirm who owns full FT and get its LR sweep started today** (e.g. 5e-6, 1e-5, 2e-5, same commit and `requirements-gpu.txt`); 1.7B memory runs (4 commands in docs/project_map.md); MMLU baselines; then seeds 1–2 at 2e-4. Auto-shutdown watcher: use `pgrep -f "python scripts/sweep[.]py"` (the Nov 27 version matched its own command line and never fired). ~~After the clone is confirmed: delete old `team11-l4` VM + disk, keep the snapshot.~~ Done Nov 29 (snapshots `team11-l4-snap` + `team11-l4-final` kept).
+10. **Nov 29 (Kira), done:** QLoRA test eval (seed 0 at 5 checkpoints, seeds 1–2 final; pooled GSM8K 45.1%, +3.4 [+0.8, +6.1] vs 4-bit (after the Nov 29 grader fix), −11.3 vs bf16; MMLU −1.1 [−1.8, −0.4]); inference benchmark (bf16/LoRA/QLoRA); 1.7B memory runs (QLoRA 4.65 GB, LoRA 6.74 GB, full bf16 17.23 GB, full fp32 OOM); plotting + comparison scripts; QLoRA hand check (docs/hand_check.md). Billing (Nov 29, Kira's account): $12.82 for Nov 1–29, all covered by credits; jobs in runs.csv = $2.04. Backup (Nov 29): `gs://team11-fm-project/backups/qlora_backup_nov29.tgz` (545 MB; `results/` incl. all per-question answer files + the 15 QLoRA checkpoints; sha256 `4b90ab78…be966a`). Restore: `gcloud storage cp` it, then `tar xzf` in the repo root. Lesson: the 1.7B model must be fully downloaded first (`snapshot_download`), NeMo loads it with `local_files_only=True`.
+11. **Before Dec 4 freeze:** **LoRA seeds 1–2 + `eval_all.py --method lora --lr 2e-4`; full-FT LR sweep, seeds, eval (not started, biggest risk)**; then `compare_methods.py` (VM) + `plot_results.py`; hand-check LoRA and full FT (docs/hand_check.md); every member exports their GCP billing total (total credits spent); copy final checkpoints off the VM disk.
+12. **Report/slides must include:** workstream leads by name (professor point 1); a "changes from the abstract" paragraph (Qwen2.5-0.5B-Instruct → Qwen3-0.6B, 1 run → 3 seeds + LR sweep, NeMo, no rank ablation; all TA-approved); contribution statement; AI-use disclosure; contamination note (Qwen3 pretraining may include GSM8K; our splits have an exact-duplicate check only).
 
 ## Key references
 - Hu et al. 2021, LoRA · Dettmers et al. 2023, QLoRA · Biderman et al. 2024, *LoRA Learns Less and Forgets Less* (TMLR) · Thinking Machines 2025, *LoRA Without Regret*

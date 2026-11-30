@@ -22,15 +22,16 @@ SHARED = dict(
 )
 
 
-def load_model(cfg):
-    """Fresh Qwen3-0.6B for one method. Precision rule: trainable weights fp32,
-    frozen weights bf16 (QLoRA: 4-bit NF4), compute in bf16 autocast."""
+def load_model(cfg, model_id=formatting.MODEL_ID, revision=formatting.MODEL_REVISION):
+    """Fresh model for one method (default Qwen3-0.6B; memory runs pass Qwen3-1.7B).
+    Precision rule: trainable weights fp32, frozen weights bf16 (QLoRA: 4-bit NF4),
+    compute in bf16 autocast."""
     import torch
     from transformers import BitsAndBytesConfig
     from nemo_automodel import NeMoAutoModelForCausalLM
     from nemo_automodel.components._peft.lora import PeftConfig
 
-    kwargs = dict(SHARED)
+    kwargs = dict(SHARED, revision=revision)
     if cfg.method == "full":
         kwargs["dtype"] = torch.float32  # every weight is trainable, so every weight is fp32
     else:
@@ -46,7 +47,7 @@ def load_model(cfg):
             bnb_4bit_compute_dtype=torch.bfloat16, bnb_4bit_quant_storage=torch.bfloat16,
         )
 
-    model = NeMoAutoModelForCausalLM.from_pretrained(formatting.MODEL_ID, **kwargs)
+    model = NeMoAutoModelForCausalLM.from_pretrained(model_id, **kwargs)
     if next(model.parameters()).device.type != "cuda":
         model = model.to("cuda")  # bitsandbytes quantizes when weights move to the GPU
     model.config.use_cache = False  # the KV cache is only useful for generation

@@ -10,6 +10,7 @@ next non-empty line. Without any label, fall back to the last number in the text
 has no number, the first \boxed{} after the label is used before the next line. With no
 label at all, the last \boxed{} is used before the last-number fallback (status "boxed").
 Label lines that only repeat the instruction's placeholder ("Final answer: <number>.") are ignored.
+LaTeX label (Nov 29, untrained 4-bit test answers): "\text{Final answer: } 24" counts as a label line.
 
 grade_answer returns (correct, parse_status), where parse_status is
 "labeled", "boxed", "fallback" or "unparsed". Log the status: it separates format
@@ -19,8 +20,10 @@ import re
 from decimal import Decimal
 
 NUM = r"[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)"
-# Allow markdown around the label, e.g. "**Final answer:** 18" or "## Final answer: 18".
-LABEL = re.compile(r"^[ \t>#*_-]*Final answer[ \t*_]*:[ \t*_]*(.*)$", re.I | re.M)
+# Allow markdown around the label, e.g. "**Final answer:** 18" or "## Final answer: 18", and a LaTeX
+# text command (Nov 29, untrained 4-bit test answers): "\text{Final answer: } 24" or "$\text{Final answer:} 24$".
+LABEL = re.compile(r"^[ \t>#*_$-]*(?:\\(?:text|textbf|mathrm)\s*\{)?[ \t*_]*Final answer[ \t*_]*:[ \t*_}]*(.*)$",
+                   re.I | re.M)
 ANY_NUMBER = re.compile(rf"(?<![\w.,/])({NUM})(?![\w,/]|\.\d)")
 # \boxed{...}, allowing one level of nested braces, e.g. \boxed{\text{Final answer: 42}}.
 BOXED = re.compile(r"\\boxed\s*\{((?:[^{}]|\{[^{}]*\})*)\}")

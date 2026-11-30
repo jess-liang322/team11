@@ -13,6 +13,7 @@ torch==2.15.0             # CPU build is fine; only used for make_batch tensors
 jinja2==3.1.6             # Qwen3 chat template
 safetensors==0.8.0
 numpy==2.5.5              # bootstrap CIs (team11.stats)
+matplotlib==3.11.2        # figures (scripts/plot_results.py)
 pyarrow==26.0.1           # reads MMLU parquet files (same version as the GPU env)
 pytest
 jupyter

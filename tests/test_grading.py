@@ -23,6 +23,11 @@ from team11.grading import grade_answer
     ("Profit: 6000 - 16500 = -10500\n\n### Final answer:\nFinal answer: <number>.", "3000", (False, "unparsed")),
     ("Final answer: <number>.", "42", (False, "unparsed")),
     ("Final answer: <15>.", "15", (True, "labeled")),  # a real number in brackets still counts
+    # Real untrained 4-bit test outputs, Nov 29: label inside a LaTeX \text{} command.
+    ("### Final answer:\n\n$$\n\\text{Final answer: } 24\n$$", "24", (True, "labeled")),
+    ("### Final answer:\n$$\n\\text{Final answer: } 2880\n$$", "144", (False, "labeled")),
+    ("$\\text{Final answer:} 27$", "27", (True, "labeled")),
+    ("### Final answer:\n$$\n\\text{Final answer: } <number>\n$$", "5", (False, "unparsed")),
     # No label: last \boxed{} first (status "boxed"), even if numbers follow it.
     ("So the total is \\boxed{56}. Check: 2 + 2 = 4", "56", (True, "boxed")),
     ("The total is \\boxed{\\$300}.", "300", (True, "boxed")),

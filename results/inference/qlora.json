@@ -1,0 +1,14 @@
+{
+  "serve": "qlora",
+  "new_tokens": 128,
+  "latency_s_median": 11.802355812999963,
+  "latency_ms_per_token": 92.2059047890622,
+  "batch_size": 128,
+  "throughput_tokens_per_s": 929.6865961388189,
+  "usd_per_million_tokens": {
+    "spot": 0.0836602120551216,
+    "on-demand": 0.2121383948540583
+  },
+  "peak_gpu_gb": 5.346814464,
+  "gpu": "NVIDIA L4"
+}

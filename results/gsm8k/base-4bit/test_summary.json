@@ -2,19 +2,19 @@
   "name": "base-4bit",
   "split": "test",
   "n": 1319,
-  "accuracy": 0.41470811220621684,
+  "accuracy": 0.41698256254738436,
   "ci95": [
-    0.3889310083396513,
-    0.44124336618650495
+    0.3912054586808188,
+    0.44351781652767247
   ],
   "status_counts": {
-    "labeled": 1231,
+    "labeled": 1240,
     "boxed": 21,
     "fallback": 41,
-    "unparsed": 26
+    "unparsed": 17
   },
   "accuracy_by_status": {
-    "labeled": 0.4394800974817222,
+    "labeled": 0.43870967741935485,
     "boxed": 0.14285714285714285,
     "fallback": 0.07317073170731707,
     "unparsed": 0.0
@@ -35,5 +35,6 @@
   "eval_git_commit": "263812d3c2b2dc7b5acf181a7b0e2ff94492ad04",
   "source": {
     "baseline": "4bit"
-  }
+  },
+  "regraded": true
 }

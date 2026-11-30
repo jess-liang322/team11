@@ -8,13 +8,13 @@
     0.5913570887035633
   ],
   "status_counts": {
-    "labeled": 1291,
+    "labeled": 1292,
     "fallback": 17,
     "unparsed": 8,
-    "boxed": 3
+    "boxed": 2
   },
   "accuracy_by_status": {
-    "labeled": 0.5770720371804803,
+    "labeled": 0.576625386996904,
     "fallback": 0.0,
     "unparsed": 0.0,
     "boxed": 0.0
@@ -35,5 +35,6 @@
   "eval_git_commit": "263812d3c2b2dc7b5acf181a7b0e2ff94492ad04",
   "source": {
     "baseline": "bf16"
-  }
+  },
+  "regraded": true
 }
