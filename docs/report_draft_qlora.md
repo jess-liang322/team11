@@ -20,9 +20,34 @@ steadily to +4.2 at step 435 without levelling off, while MMLU falls by up to 2.
 and stays roughly flat after step 261 [`results/main_qlora.csv`, `figures/learning_forgetting.png`].
 The curve measures accuracy under a fixed 512-token answer limit, and early checkpoints hit that
 limit far more often (answers cut off: untrained 4-bit 23, step 87 **81**, step 174 63, step 261 52,
-step 348 47, step 435 30; seeds 1–2 at step 435: 42, 34) [`results/gsm8k/*/test_summary.json`]. Part
-of the early dip may therefore be answers that run on (e.g. repeating) rather than wrong reasoning;
-a sample of the step-87 truncations still needs to be read.
+step 348 47, step 435 30; seeds 1–2 at step 435: 42, 34) [`results/gsm8k/*/test_summary.json`].
+We checked what the cut-off answers are (Nov 30). In the fine-tuned models most are runaway
+repetition: the final 60 characters occur three or more times in 59 of 81 cut-off answers at step 87,
+and in 20/30, 33/42 and 24/34 for seeds 0/1/2 at step 435. The endings we read of the rest (all
+22 at step 87, a sample of 4 per other checkpoint) repeat one step with ever-changing numbers
+(a price raised 20% for each of 20 months, a count doubled again and again). The untrained 4-bit
+model is different: only 4 of its 23 cut-off answers repeat; the other 19 are long reasoning
+(LaTeX, variable set-up, "let's try a different approach") that ran out of room. The limit therefore
+affects the two sides unequally, so we re-ran the untrained models and QLoRA seed 0 (step 435) with a
+2,048-token limit [`results/gsm8k_tokens2048/check_token_limit.txt`]. The limit itself barely
+mattered: of the answers cut off at 512, only 2 (untrained 4-bit), 3 (untrained bf16) and 0 (QLoRA,
+all 30 still looping at 2,048) became correct, at most 0.23 points per model. QLoRA's gain over
+untrained 4-bit is +4.2 [+1.3, +7.2] at 512 and +5.0 [+2.0, +8.1] at 2,048 (seed 0); the gap to
+untrained bf16 is −10.5 and −11.8. The re-run also exposed a second, larger effect: it had to use
+batch 32 instead of 128 (the KV cache for 128 × 2,048 tokens does not fit in 24 GB), and that alone
+changed answers that never reached the limit. Only 35–40% of the untrained models' and 68% of QLoRA's
+completed answers came out with identical text, and 5–10% changed grade, in both directions (e.g.
+untrained 4-bit: 59 wrong→right, 68 right→wrong). Greedy decoding is not bit-identical across batch
+sizes: padding and batch shape change the GPU arithmetic slightly, a near-tie between two tokens can
+flip, and the answer then diverges; long answers diverge more often. Every main evaluation used
+batch 128 for every model, so comparisons are like-for-like, but a single evaluation carries roughly
+±1 point of noise that the bootstrap CI does not include (untrained bf16 moved +1.4 points from batch
+size alone). Changing both the limit and the batch size moved the gain by +0.8 and the gap to bf16 by
+−1.2; no conclusion changes. The step-87 dip (−3.4 [−6.4, −0.5], seed 0) is mostly answers that
+loop rather than answers that are cut short; one reading, not tested, is that the model has picked
+up GSM8K's short step-by-step style but not yet when to stop. The fallback rule (last number in the
+answer) still graded 5 of the 81 step-87 cut-off answers as correct, and 2/1/0 per seed at
+step 435: at most 0.4 points, too small to change any result.
 Two comparisons must be kept apart. Against its own starting point, the untrained 4-bit model,
 QLoRA improves (+3.4). Against the untrained bf16 model it ends **11.3 points [8.8, 13.8] lower**, but
 that gap mixes two effects: 4-bit quantization alone costs 14.8 points before any training, so this
@@ -91,20 +116,22 @@ memory, so this is an implementation choice, not an exact reproduction of the pa
 All rows are matched 20-update runs on the same first 20 batches (0.6B: Nov 26 pilots; 1.7B: memory
 runs). Full one-epoch runs peak higher because later batches contain longer examples (LoRA 5.00 GB /
 1.74 s, QLoRA 4.34 GB / 2.26 s; full FT's main run is pending). The bf16 full-FT row is a memory
-reference only and is not part of the fp32-trainable-weights comparison.
+reference only and is not part of the fp32-trainable-weights comparison. The direction matches our
+HW3 runs (Qwen2.5-0.5B, 2,000 GSM8K examples): QLoRA 3.5 GB vs LoRA 5.4 GB vs full FT 11.4 GB, with
+QLoRA slightly less accurate (0.297 vs 0.327), at a different model, data size and precision.
 
 **Table B. Inference proxy, Qwen3-0.6B, every model forced to generate 128 tokens on the same GSM8K
 prompts** [`results/inference/*.json`]. Untrained adapters stand in for trained ones (same shapes and
 work per token), so this compares serving overhead, not the trained checkpoints' natural answer
-latency. Batch-1 latency is the median of 16 prompts; throughput is from **one** timed batch of 128
-*[rerun with `--repeats 5` before presenting differences under ~10%]*. $ / 1M tokens assumes a GPU
-kept busy at that rate, excluding idle time and other infrastructure.
+latency. Batch-1 latency is the median of 16 prompts; throughput is the median of 5 timed batches of
+128 (range in brackets; all within ±0.3%) [Nov 30 rerun; a single-batch run on Nov 29 agreed within
+0.5%]. $ / 1M tokens assumes a GPU kept busy at that rate, excluding idle time and other infrastructure.
 
 | Serving setup | Batch 1 latency | Batch 128 throughput | $ / 1M tokens (Spot / on-demand) | Peak GPU |
 |---|---|---|---|---|
-| bf16, no adapter (= full FT, or LoRA merged) | 37.2 ms/token | 1,033 tok/s | 0.075 / 0.191 | 5.96 GB |
-| bf16 base + LoRA adapter (unmerged) | 69.5 ms/token | 983 tok/s | 0.079 / 0.201 | 6.00 GB |
-| 4-bit base + QLoRA adapter | 92.2 ms/token | 930 tok/s | 0.084 / 0.212 | 5.35 GB |
+| bf16, no adapter (= full FT, or LoRA merged) | 38.1 ms/token | 1,032 tok/s [1,028–1,035] | 0.075 / 0.191 | 5.96 GB |
+| bf16 base + LoRA adapter (unmerged) | 71.3 ms/token (1.9×) | 978 tok/s [975–979] (−5%) | 0.080 / 0.202 | 6.00 GB |
+| 4-bit base + QLoRA adapter | 92.8 ms/token (2.4×) | 925 tok/s [924–926] (−10%) | 0.084 / 0.213 | 5.35 GB |
 
 Reading: at batch 1 a separate adapter nearly doubles latency and 4-bit adds another third. A
 plausible explanation, not demonstrated without profiling, is that a model this small is limited by
@@ -144,10 +171,17 @@ grader would move the baseline by at most 0.08 points [`docs/decisions.md`, Nov 
 
 - One epoch; QLoRA's GSM8K curve is still rising at the last checkpoint. Training itself is very
   repeatable: mean loss over the last 20 updates is 0.576 / 0.565 / 0.571 for seeds 0 / 1 / 2.
-- The validation gain (+8.8 vs 4-bit, n = 500, seed 0) is larger than the test gain (+3.4 pooled):
-  the LR was chosen as the best of three on validation, so validation is optimistic. Test is reported.
+- The validation gain (+8.8 vs 4-bit, n = 500, seed 0) is about twice the test gain (+4.2 for
+  seed 0, +3.4 pooled). QLoRA seed 0 drops 7.5 points from validation to test (53.4 → 45.9) while the
+  untrained 4-bit model drops 2.9 (44.6 → 41.7). Three explanations, which we cannot separate:
+  (1) selection: the LR is the best of three on validation, so its validation score is optimistic;
+  (2) the validation split is carved from GSM8K train, the same distribution we train on;
+  (3) noise: validation has n = 500 (95% CI about ±4.4 points). Test is what we report.
 - Untrained bf16 scores 63.4% on validation (carved from GSM8K train) vs 56.5% on test: Qwen3 may
   have seen GSM8K train in pretraining.
+- All GSM8K accuracies use a 512-token answer limit (at most 0.23 points per model, checked at 2,048)
+  and batch 128 for every model; greedy answers change with batch size (about ±1 point per
+  evaluation, not in the CIs; see the 2,048-token check above).
 - Inference numbers use Hugging Face `generate` at one model size; a serving engine (vLLM) would be
   faster, and the gaps may differ.
 
@@ -162,4 +196,4 @@ grader would move the baseline by at most 0.08 points [`docs/decisions.md`, Nov 
    check finds mostly dropped steps, one possible explanation we have not isolated.
 3. **What QLoRA buys: memory, paid for in speed.** Tables A and B condensed: at 1.7B, 4.65 GB vs
    6.74 GB (LoRA) vs 17.23 GB (full FT, bf16 reference), fp32 full FT out of memory; ~26–30% slower per
-   update; serving throughput ~5–10% lower in a single-batch proxy measurement.
+   update; serving throughput 10% lower than bf16 (5 repeats, ±0.3%), batch-1 latency 2.4×.

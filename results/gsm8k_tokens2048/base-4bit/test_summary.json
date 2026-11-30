@@ -1,0 +1,39 @@
+{
+  "name": "base-4bit",
+  "split": "test",
+  "n": 1319,
+  "accuracy": 0.4116755117513268,
+  "ci95": [
+    0.3858984078847612,
+    0.4382107657316149
+  ],
+  "status_counts": {
+    "labeled": 1254,
+    "fallback": 33,
+    "unparsed": 10,
+    "boxed": 22
+  },
+  "accuracy_by_status": {
+    "labeled": 0.42822966507177035,
+    "fallback": 0.09090909090909091,
+    "unparsed": 0.0,
+    "boxed": 0.13636363636363635
+  },
+  "truncated": 3,
+  "mean_new_tokens": 209.7604245640637,
+  "seconds": 3406.2336010932922,
+  "tokens_per_s": 81.2257855454178,
+  "questions_per_s": 0.3872312220678708,
+  "peak_gpu_gb": 9.29543168,
+  "gpu": "NVIDIA L4",
+  "settings": {
+    "batch_size": 32,
+    "max_new_tokens": 2048,
+    "decoding": "greedy",
+    "limit": null
+  },
+  "eval_git_commit": "26b85b934b7e40f520d8455eac1933f3386bbc8b",
+  "source": {
+    "baseline": "4bit"
+  }
+}
