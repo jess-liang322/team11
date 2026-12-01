@@ -1,0 +1,16 @@
+{
+  "checkpoint": "checkpoints/full_lr5e-06_s0/step435",
+  "split": "validation",
+  "n": 200,
+  "batch_size": 64,
+  "accuracy_fp32": 0.51,
+  "accuracy_bf16": 0.51,
+  "difference_points": 0.0,
+  "same_correctness": 192,
+  "right_fp32_only": 4,
+  "right_bf16_only": 4,
+  "identical_text": 131,
+  "peak_gb_fp32": 14.129199104,
+  "peak_gb_bf16": 6.89584128,
+  "commit": "26b9b5aae385f2f79c44641411ff00a037ad1f4d"
+}
