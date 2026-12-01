@@ -56,7 +56,7 @@ dollars and git commit to `results/runs.csv`.
 | Learning and forgetting per checkpoint | `python scripts/eval_all.py --method <m> --lr <lr>` | `results/main_<m>.csv` | Yes |
 | All of one method, unattended (in `tmux`; VM shuts down at the end) | `bash scripts/run_lora.sh` (seeds 0–2 + `eval_all.py`) · `bash scripts/run_full_ft.sh` (LR sweep, seeds 1–2, `eval_all.py`) | as above | Yes |
 | Seed-pooled results, "close" test | `python scripts/compare_methods.py` (add `--lr full=<lr>` once set) | `results/comparison.csv` | No (needs the answer files) |
-| Figures | `python scripts/plot_results.py` | `figures/learning_forgetting.png`, `figures/accuracy_by_step.png` | No |
+| Figures | `python scripts/plot_results.py` | `figures/learning_forgetting.png`, `figures/accuracy_by_step.png`, `figures/cost.png` | No |
 | Memory at Qwen3-1.7B | `python scripts/memory_run.py --method <m>` (full FT also `--precision bf16`) | rows in `results/runs.csv` | Yes |
 | Inference latency, throughput, $/1M tokens | `python scripts/bench_inference.py --serve bf16` (and `lora`, `qlora`) | `results/inference/*.json` | Yes |
 | Answer-limit check (512 vs 2,048 tokens) | `eval_gsm8k.py ... --max-new-tokens 2048 --batch-size 32 --out-dir results/gsm8k_tokens2048`, then `python scripts/check_token_limit.py` (see the script) | `results/gsm8k_tokens2048/` | Yes, then No |
