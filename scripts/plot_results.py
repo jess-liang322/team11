@@ -1,19 +1,28 @@
-"""Figures for the report from committed CSVs (no GPU, no answer files; runs on a laptop).
+"""Figures for the report from committed files (no GPU, no answer files; runs on a laptop).
 
-Reads results/main_<method>.csv (scripts/eval_all.py) and, if present, results/comparison.csv
-(scripts/compare_methods.py). Methods without a main CSV are left out, so it can run before
-every method is done.
+Reads results/main_<method>.csv (scripts/eval_all.py), results/comparison.csv
+(scripts/compare_methods.py), the committed results/<eval>/<model>/test_summary.json files,
+results/runs.csv and results/inference/*.json. Methods without a main CSV are left out, so it
+can run before every method is done.
 
-  figures/learning_forgetting.png  x = GSM8K change, y = MMLU change, both vs the method's own
-      untrained baseline (QLoRA: 4-bit, others: bf16), in points. Line = seed 0 through its
-      checkpoints, starting at the baseline (0, 0); filled marker with error bars = the 3-seed
-      pooled final result with its paired 95% CI (from comparison.csv).
-  figures/accuracy_by_step.png     GSM8K and MMLU accuracy per checkpoint (seed 0), with the
-      untrained bf16 and 4-bit levels as dashed lines, so QLoRA's absolute level stays visible.
+  figures/learning_forgetting.png  x = GSM8K change, y = MMLU change, ALL vs the untrained bf16
+      model (one shared origin), in points. Each line starts at the method's own untrained model
+      (QLoRA: untrained 4-bit, drawn as its own point; others: bf16 at (0, 0)); dashed to the
+      first checkpoint (nothing measured in between), solid through seed 0's checkpoints.
+      Filled marker with error bars = 3-seed pooled final result, paired 95% CI vs bf16.
+      Why one origin: QLoRA's gain over its own 4-bit start (comparison.csv) is real, but
+      plotted from (0, 0) it read as "learned more than LoRA", when it ends below LoRA on both.
+  figures/accuracy_by_step.png     GSM8K accuracy, MMLU accuracy and mean GSM8K answer length per
+      checkpoint (seed 0), untrained bf16 and 4-bit as dashed lines. Answer length is the
+      evidence for why GSM8K drops (decisions.md, Nov 28).
+  figures/cost.png                 training peak memory at 0.6B and 1.7B, training time per
+      epoch (0.6B, with Spot $), batch-1 latency and batched throughput per serving mode.
 
 Usage (Mac venv, repo root):  python scripts/plot_results.py
 """
 import csv
+import json
+import re
 
 import matplotlib
 
@@ -53,57 +62,95 @@ def curve(rows):
     return sorted(pts, key=lambda r: int(r["step"]))
 
 
-def learning_forgetting(main, pooled, out):
-    fig, ax = plt.subplots(figsize=(6.4, 4.8))
-    ax.axhline(0, color=INK_2, linewidth=1, linestyle="--")
-    ax.axvline(0, color=INK_2, linewidth=1, linestyle="--")
+def summary(root, ev, name):
+    """Committed test summary of one model (results/<ev>/<name>/test_summary.json), or None."""
+    path = root / "results" / ev / name / "test_summary.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def pooled_vs_bf16(rows):
+    """(change, lo, hi) vs untrained bf16 from a comparison.csv method row, or None."""
+    for prefix in ("change_vs_bf16", "change_vs_own_baseline"):
+        if prefix == "change_vs_own_baseline" and rows["own_baseline_name"] != "base-bf16":
+            continue
+        if rows.get(prefix):
+            return tuple(float(rows[prefix + s]) for s in ("", "_lo", "_hi"))
+    return None
+
+
+def learning_forgetting(root, main, pooled, out):
+    bf16 = {ev: 100 * summary(root, ev, "base-bf16")["accuracy"] for ev in ("gsm8k", "mmlu")}
+    fig, ax = plt.subplots(figsize=(7.2, 5.0))
+    ax.axhline(0, color=INK_2, linewidth=1, linestyle=":")
+    ax.axvline(0, color=INK_2, linewidth=1, linestyle=":")
+    starts = {}
+    own_notes = []
     for method, rows in main.items():
         s, pts = STYLE[method], curve(rows)
-        x = [float(r["gsm8k_change"]) for r in pts]
-        y = [float(r["mmlu_change"]) for r in pts]
-        ax.plot(x, y, color=s["color"], linewidth=2, marker=s["marker"], markersize=6,
+        x = [float(r["gsm8k"]) - bf16["gsm8k"] for r in pts]
+        y = [float(r["mmlu"]) - bf16["mmlu"] for r in pts]
+        starts[pts[0]["model"]] = (x[0], y[0])
+        # untrained -> first checkpoint: dashed (nothing measured in between); then solid
+        ax.plot(x[:2], y[:2], color=s["color"], linewidth=1.5, linestyle="--", zorder=2)
+        ax.plot(x[1:], y[1:], color=s["color"], linewidth=2, marker=s["marker"], markersize=7,
                 markerfacecolor="white", markeredgewidth=1.5, zorder=2)
-        for r, xi, yi in zip(pts, x, y):  # step labels only at the first and last checkpoint
-            if r is pts[1] or r is pts[-1]:
-                ax.annotate(f"step {r['step']}", (xi, yi), xytext=(-7, -4) if r is pts[1] else (7, -4),
-                            textcoords="offset points", ha="right" if r is pts[1] else "left",
-                            fontsize=8, color=INK_2)
-        p = pooled.get(method)
-        if p:  # pooled final result with 95% CIs on both axes
-            g, m = p["gsm8k"], p["mmlu"]
-            gx, my = float(g["change_vs_own_baseline"]), float(m["change_vs_own_baseline"])
-            ax.errorbar(gx, my,
-                        xerr=[[gx - float(g["change_vs_own_baseline_lo"])], [float(g["change_vs_own_baseline_hi"]) - gx]],
-                        yerr=[[my - float(m["change_vs_own_baseline_lo"])], [float(m["change_vs_own_baseline_hi"]) - my]],
-                        fmt=s["marker"], color=s["color"], markersize=9, markeredgecolor="white",
+        p = pooled.get(method, {})
+        g, m = pooled_vs_bf16(p["gsm8k"]) if p else None, pooled_vs_bf16(p["mmlu"]) if p else None
+        # step labels only at the first and last checkpoint; the last sits right of its marker on a
+        # white box, so it stays readable where it crosses the pooled error bars
+        ax.annotate(f"step {pts[1]['step']}", (x[1], y[1]), xytext=(0, -13),
+                    textcoords="offset points", ha="center", fontsize=8, color=INK_2)
+        ax.annotate(f"step {pts[-1]['step']}", (x[-1], y[-1]), xytext=(7, -3), textcoords="offset points",
+                    ha="left", fontsize=8, color=INK_2, zorder=5,
+                    bbox={"boxstyle": "square,pad=0.1", "fc": "white", "ec": "none"})
+        if g and m:  # pooled final result, paired 95% CIs on both axes
+            ax.errorbar(g[0], m[0], xerr=[[g[0] - g[1]], [g[2] - g[0]]], yerr=[[m[0] - m[1]], [m[2] - m[0]]],
+                        fmt=s["marker"], color=s["color"], markersize=10, markeredgecolor="white",
                         markeredgewidth=1.5, elinewidth=1.5, capsize=3, zorder=3)
-        lx, ly = (gx, my) if p else (x[-1], y[-1])
-        base = "4-bit" if method == "qlora" else "bf16"
-        ax.annotate(f"{s['label']} (vs untrained {base})", (lx, ly), xytext=(-8, 8), ha="right",
-                    textcoords="offset points", fontsize=9, color=INK, fontweight="bold")
-    ax.set_xlabel("GSM8K change (points)  →  learned more", color=INK, fontsize=10)
-    ax.set_ylabel("MMLU change (points)  ↓  forgot more", color=INK, fontsize=10)
-    ax.set_title("Learning vs forgetting during one epoch (GSM8K test, MMLU 5-shot)",
+            lx, ly = g[0], m[2]
+        else:
+            lx, ly = x[-1], y[-1]
+        ax.annotate(s["label"], (lx, ly), xytext=(0, 6), textcoords="offset points", ha="center",
+                    fontsize=10, color=INK, fontweight="bold")
+        if p and p["gsm8k"]["own_baseline_name"] != "base-bf16":  # e.g. QLoRA vs untrained 4-bit
+            og, om = (float(p[ev]["change_vs_own_baseline"]) for ev in ("gsm8k", "mmlu"))
+            sign = lambda v: f"{v:+.1f}".replace("-", "−")  # noqa: E731  (typographic minus)
+            own_notes.append(f"{s['label']} vs its own untrained 4-bit start: GSM8K {sign(og)}, MMLU {sign(om)}")
+    for name, (bx, by) in starts.items():  # untrained models as grey points
+        ax.plot(bx, by, marker="D", markersize=8, color=INK_2, markeredgecolor="white", zorder=4)
+        label = "untrained " + name[5:].replace("4bit", "4-bit")
+        ax.annotate(label, (bx, by), xytext=(8, 4), textcoords="offset points", fontsize=9, color=INK_2)
+    ax.set_xlabel("GSM8K change vs untrained bf16 (points)", color=INK, fontsize=10)
+    ax.set_ylabel("MMLU change vs untrained bf16 (points)", color=INK, fontsize=10)
+    ax.set_title("Learning vs forgetting during one epoch, all vs untrained bf16\n"
+                 f"(untrained bf16 = GSM8K test {bf16['gsm8k']:.1f}%, MMLU 5-shot {bf16['mmlu']:.1f}%)",
                  color=INK, fontsize=11, loc="left")
-    note = ("Line: seed 0 at steps 87–435, from the untrained model at (0, 0).  "
-            "Filled marker: 3 seeds pooled, 95% CI." if pooled else
-            "Line: seed 0 at steps 87–435, from the untrained model at (0, 0).")
-    fig.text(0.01, 0.01, note, fontsize=8, color=INK_2)
-    ax.margins(x=0.08, y=0.1)
+    note = ["Open markers: seed 0 at steps 87–435; dashed: untrained → first checkpoint (not measured between)."]
+    if pooled:
+        note.append("Filled marker: 3 seeds pooled, paired 95% CI vs untrained bf16.  " + "; ".join(own_notes))
+    fig.text(0.01, 0.01, "\n".join(note), fontsize=7.5, color=INK_2)
+    ax.margins(x=0.08, y=0.12)
     style_axes(ax)
-    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
     fig.savefig(out, dpi=200)
     plt.close(fig)
 
 
-def accuracy_by_step(main, out):
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.8), sharex=True)
+def accuracy_by_step(root, main, out):
+    # Third panel: mean new tokens of the GSM8K test answers, from the committed summaries.
+    for rows in main.values():
+        for r in rows:
+            s = summary(root, "gsm8k", r["model"])
+            r["length"] = s["mean_new_tokens"] if s else float("nan")
+    fig, axes = plt.subplots(1, 3, figsize=(13, 3.8), sharex=True)
     baselines = {}  # untrained levels, from each method's baseline row
     for rows in main.values():
         for r in rows:
             if r["model"].startswith("base-"):
                 baselines[r["model"]] = r
-    for ax, ev, title in zip(axes, ["gsm8k", "mmlu"], ["GSM8K test accuracy (%)", "MMLU accuracy (%)"]):
+    panels = [("gsm8k", "GSM8K test accuracy (%)"), ("mmlu", "MMLU accuracy (%)"),
+              ("length", "GSM8K answer length (mean new tokens)")]
+    for ax, (ev, title) in zip(axes, panels):
         for name, r in sorted(baselines.items()):
             level = float(r[ev])
             ax.axhline(level, color=INK_2, linewidth=1, linestyle="--")
@@ -114,8 +161,11 @@ def accuracy_by_step(main, out):
             pts = [r for r in curve(rows) if not r["model"].startswith("base-")]
             ax.plot([int(r["step"]) for r in pts], [float(r[ev]) for r in pts], color=s["color"],
                     linewidth=2, marker=s["marker"], markersize=6, label=s["label"])
-            ax.annotate(s["label"], (int(pts[-1]["step"]), float(pts[-1][ev])), xytext=(6, -3),
-                        textcoords="offset points", fontsize=9, color=INK, fontweight="bold")
+            if ev != "length":  # lengths overlap almost exactly; the legend names them instead
+                ax.annotate(s["label"], (int(pts[-1]["step"]), float(pts[-1][ev])), xytext=(6, -3),
+                            textcoords="offset points", fontsize=9, color=INK, fontweight="bold")
+        if ev == "length" and len(main) >= 2:
+            ax.legend(frameon=False, fontsize=9, loc="center right")
         ax.set_title(title, color=INK, fontsize=10, loc="left")
         ax.set_xlabel("optimizer update (seed 0)", color=INK, fontsize=9)
         ax.set_xticks([87, 174, 261, 348, 435])
@@ -124,6 +174,129 @@ def accuracy_by_step(main, out):
     if len(main) >= 2:  # one method: the direct label is enough
         axes[0].legend(frameon=False, fontsize=9, loc="lower right")
     fig.tight_layout()
+    fig.savefig(out, dpi=200)
+    plt.close(fig)
+
+
+def chosen_lr(rows):
+    """The LR of a method's main runs, read from its checkpoint names (e.g. lora_lr0.0002_s0-step87)."""
+    for r in rows:
+        hit = re.search(r"_lr([0-9.e-]+)_s\d", r["model"])
+        if hit:
+            return float(hit.group(1))
+    return None
+
+
+def bar_labels(ax, bars, texts):
+    for b, t in zip(bars, texts):
+        ax.annotate(t, (b.get_x() + b.get_width() / 2, b.get_height()), xytext=(0, 3),
+                    textcoords="offset points", ha="center", fontsize=8, color=INK)
+
+
+def cost(root, main, out):
+    runs = read_csv(root / "results" / "runs.csv")
+    methods = list(STYLE)  # fixed order and colours; methods without data say "pending"
+    # Training at 0.6B: the latest row per seed at the chosen LR (= the evaluated checkpoints).
+    train = {}
+    for m in methods:
+        lr = chosen_lr(main.get(m, []))
+        latest = {}
+        for r in runs:
+            if r["kind"] == "train" and r["method"] == m and r["model"] == "Qwen3-0.6B" and lr \
+                    and r["lr"] and abs(float(r["lr"]) - lr) < 1e-12:
+                latest[r["seed"]] = r
+        if latest:
+            rows = list(latest.values())
+            mean = lambda k: sum(float(r[k]) for r in rows) / len(rows)  # noqa: E731
+            members = sorted({r["member"] for r in rows})
+            # same method + LR on another member's VM, not plotted: a check on VM-to-VM timing
+            other = [float(r["seconds"]) / 60 for r in runs if r["kind"] == "train" and r["method"] == m
+                     and r["model"] == "Qwen3-0.6B" and r["lr"] and abs(float(r["lr"]) - lr) < 1e-12
+                     and r["member"] not in members]
+            train[m] = {"gb": mean("peak_gpu_gb"), "min": mean("seconds") / 60, "usd": mean("usd"),
+                        "members": members, "other_min": other}
+    big = {r["run_id"]: r for r in runs if r["kind"] == "memory"}  # Qwen3-1.7B memory-only runs
+    infer = {k: json.loads((root / "results" / "inference" / f"{k}.json").read_text())
+             for k in ("bf16", "lora", "qlora") if (root / "results" / "inference" / f"{k}.json").exists()}
+
+    fig, axes = plt.subplots(1, 4, figsize=(15, 3.9), gridspec_kw={"width_ratios": [1.6, 1, 1, 1]})
+    # (a) peak training memory, grouped by model size
+    ax = axes[0]
+    card = 24  # NVIDIA L4 nominal memory
+    ax.axhline(card, color=INK_2, linewidth=1, linestyle="--")
+    ax.annotate(f"L4 card: {card} GB", (0.99, card), xycoords=ax.get_yaxis_transform(), xytext=(0, 3),
+                textcoords="offset points", ha="right", fontsize=8, color=INK_2)
+    w = 0.26
+    for i, m in enumerate(methods):
+        s = STYLE[m]
+        r06 = train.get(m)
+        r17 = big.get(f"memory-{m}-1.7b")
+        oom17 = bool(r17) and r17["result"] == "OOM"
+        # OOM: runs.csv stores ">X" = allocated when it ran out; the bar stops there, hatched
+        for j, (val, text) in enumerate([
+                (r06["gb"] if r06 else 0, f"{r06['gb']:.1f}" if r06 else "pending"),
+                (float(r17["peak_gpu_gb"].lstrip(">")) if r17 else 0,
+                 "OOM" if oom17 else f"{float(r17['peak_gpu_gb']):.1f}" if r17 else "")]):
+            oom = text == "OOM"
+            b = ax.bar(j + (i - 1) * w, val, w * 0.92, color="white" if oom else s["color"],
+                       edgecolor=s["color"], hatch="///" if oom else None, linewidth=1.2,
+                       label=s["label"] if j == 0 else None)
+            if oom:  # label inside the hatched bar, clear of the 24 GB line
+                ax.annotate("OOM", (b[0].get_x() + b[0].get_width() / 2, val / 2), ha="center", va="center",
+                            fontsize=9, fontweight="bold", color=INK,
+                            bbox={"boxstyle": "square,pad=0.2", "fc": "white", "ec": "none"})
+            else:
+                bar_labels(ax, b, [text])
+    full17, bf = big.get("memory-full-1.7b"), big.get("memory-full-bf16-1.7b")
+    if full17 and full17["result"] == "OOM":
+        text = (f"Full FT, our recipe (fp32\nmaster weights): out of\nmemory with "
+                f"{full17['peak_gpu_gb'].lstrip('>')} GB allocated")
+        if bf:
+            text += f".\nPure bf16 (not our recipe):\n{float(bf['peak_gpu_gb']):.1f} GB"
+        ax.annotate(text, (1 - w / 2 + 0.06, 10), ha="left", fontsize=7, color=INK_2)
+    ax.set_xticks([0, 1], ["Qwen3-0.6B\n(main runs)", "Qwen3-1.7B\n(memory-only, 20 updates)"])
+    ax.set_title("Training peak GPU memory (GB)", color=INK, fontsize=10, loc="left")
+    # between the two groups, under the 24 GB line: stays clear once full FT at 0.6B (~14 GB) lands
+    ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.36, 0.86))
+    # (b) training time per epoch at 0.6B, with dollars on Spot
+    ax = axes[1]
+    for i, m in enumerate(methods):
+        t = train.get(m)
+        b = ax.bar(i, t["min"] if t else 0, 0.6, color=STYLE[m]["color"])
+        bar_labels(ax, b, [f"{t['min']:.1f} min\n${t['usd']:.3f}" if t else "pending"])
+    ax.set_xticks(range(len(methods)), [STYLE[m]["label"] for m in methods])
+    ax.set_title("Training time, 1 epoch at 0.6B (min)", color=INK, fontsize=10, loc="left")
+    # (c, d) inference per serving mode: one series, so one neutral colour; names on the axis
+    serve_names = {"bf16": "bf16\n(full FT,\nmerged LoRA)", "lora": "bf16 + LoRA\nadapter\n(unmerged)",
+                   "qlora": "4-bit +\nadapter\n(QLoRA)"}
+    keys = list(infer)
+    for ax, key, title, fmt in [
+            (axes[2], "latency_ms_per_token", "Batch-1 latency (ms per token)", "{:.0f}"),
+            (axes[3], "throughput_tokens_per_s", "Throughput, batch 128 (tokens/s)", "{:.0f}")]:
+        b = ax.bar(range(len(keys)), [infer[k][key] for k in keys], 0.6, color="#8a8a8a")
+        texts = [fmt.format(infer[k][key]) for k in keys]
+        if key == "throughput_tokens_per_s":
+            texts = [f"{t}\n${infer[k]['usd_per_million_tokens']['spot']:.3f}/1M" for t, k in zip(texts, keys)]
+        bar_labels(ax, b, texts)
+        ax.set_xticks(range(len(keys)), [serve_names[k] for k in keys], fontsize=8)
+        ax.set_title(title, color=INK, fontsize=10, loc="left")
+    for ax in axes:
+        style_axes(ax)
+        ax.margins(y=0.18)
+        ax.grid(False, axis="x")
+    vms = []
+    for m, t in train.items():
+        part = f"{STYLE[m]['label']}: {'/'.join(t['members'])}'s VM"
+        if t["other_min"]:
+            part += " (same run on another VM: " + ", ".join(f"{v:.1f}" for v in t["other_min"]) + " min)"
+        vms.append(part)
+    fig.text(0.01, 0.01,
+             "Memory and time: mean over the evaluated seeds (results/runs.csv), NVIDIA L4, Spot $0.28/h; time = "
+             "training loop only (loading and saving excluded).\nSame GPU type and requirements-gpu.txt on every VM; "
+             + "; ".join(vms) + ".\nInference: 128 new tokens, median of repeats (results/inference/); trained values don't "
+             "change speed, so one run per serving mode. $/1M tokens assumes the GPU is kept fully busy "
+             "(no idle time).", fontsize=7.5, color=INK_2)
+    fig.tight_layout(rect=(0, 0.09, 1, 1))
     fig.savefig(out, dpi=200)
     plt.close(fig)
 
@@ -143,10 +316,11 @@ def main():
         pooled = {m: p for m, p in pooled.items() if len(p) == 2}
     out = root / "figures"
     out.mkdir(exist_ok=True)
-    learning_forgetting(main_rows, pooled, out / "learning_forgetting.png")
-    accuracy_by_step(main_rows, out / "accuracy_by_step.png")
+    learning_forgetting(root, main_rows, pooled, out / "learning_forgetting.png")
+    accuracy_by_step(root, main_rows, out / "accuracy_by_step.png")
+    cost(root, main_rows, out / "cost.png")
     print(f"methods: {', '.join(main_rows)}; pooled points: {', '.join(pooled) or 'none yet'}")
-    print(f"saved {out / 'learning_forgetting.png'} and {out / 'accuracy_by_step.png'}")
+    print(f"saved learning_forgetting.png, accuracy_by_step.png and cost.png in {out}")
 
 
 if __name__ == "__main__":
