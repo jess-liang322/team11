@@ -43,9 +43,29 @@ def parse_args():
     return p.parse_args()
 
 
+def store_cache_keys_like_values():
+    """Store the KV cache's keys in the values' dtype (bf16). Full FT keeps fp32 weights, so Qwen3's
+    k_norm returns fp32 keys while values stay bf16; at batch 128 the cache then needs ~21.7 GB and
+    runs out of memory on the L4. Attention runs in bf16 under autocast anyway, so this gives the
+    same answers (checked Nov 30: 128/128 identical on validation, peak 13.9 -> 8.0 GB at batch 64).
+    No-op for LoRA / QLoRA, whose keys are already bf16. Weights are never changed."""
+    from transformers import cache_utils
+    owner = next(c for c in cache_utils.DynamicCache.__mro__ if "update" in c.__dict__)
+    if getattr(owner.update, "_team11_bf16_keys", False):
+        return
+    original = owner.update
+
+    def update(self, key_states, value_states, *args, **kwargs):
+        return original(self, key_states.to(value_states.dtype), value_states, *args, **kwargs)
+
+    update._team11_bf16_keys = True
+    owner.update = update
+
+
 @torch.inference_mode()
 def generate_all(model, tokenizer, rows, batch_size, max_new_tokens):
     """Greedy answers for every row, batched. Returns [(text, n_new_tokens, hit_end_token)] in row order."""
+    store_cache_keys_like_values()
     model.eval()
     if hasattr(model, "gradient_checkpointing_disable"):
         model.gradient_checkpointing_disable()
