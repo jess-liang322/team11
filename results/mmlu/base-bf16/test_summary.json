@@ -67,9 +67,9 @@
     "virology": 0.4397590361445783,
     "world_religions": 0.5672514619883041
   },
-  "seconds": 811.3212807178497,
-  "prompt_tokens_per_s": 12049.709815758953,
-  "peak_gpu_gb": 3.037974528,
+  "seconds": 822.5311019420624,
+  "prompt_tokens_per_s": 11885.490988629652,
+  "peak_gpu_gb": 3.040595968,
   "gpu": "NVIDIA L4",
   "settings": {
     "shots": 5,
@@ -78,7 +78,7 @@
     "format": "lm-eval-harness MMLU, plain text",
     "dataset_revision": "c30699e8356da336a370243923dbaf21066bb9fe"
   },
-  "eval_git_commit": "3ffe7468a936e963ced9f837d6df7272a2d32b16",
+  "eval_git_commit": "1c6409c5c58091a0362481723a15712225c38dc0",
   "source": {
     "baseline": "bf16"
   }
