@@ -54,7 +54,7 @@ dollars and git commit to `results/runs.csv`.
 | LR sweep (validation) | `python scripts/sweep.py --method <m> --lrs 1e-4 2e-4 4e-4` | `results/gsm8k/<run>-step435/validation_summary.json` | Yes |
 | Main runs, seeds 1–2 | `python scripts/train.py --method <m> --lr <lr> --seed 1` (then 2; seed 0 is the sweep run) | `checkpoints/<m>_lr<lr>_s<seed>/` | Yes |
 | Learning and forgetting per checkpoint | `python scripts/eval_all.py --method <m> --lr <lr>` | `results/main_<m>.csv` | Yes |
-| All of one method, unattended (in `tmux`; VM shuts down at the end) | `bash scripts/run_lora.sh` (seeds 0–2 + `eval_all.py`) · `bash scripts/run_full_ft.sh` (LR sweep, seeds 1–2, `eval_all.py`) | as above | Yes |
+| All of one method, unattended (in `tmux`; VM shuts down at the end) | `bash scripts/run_lora.sh` (seeds 0–2 + `eval_all.py`) | as above | Yes |
 | Seed-pooled results, "close" test | `python scripts/compare_methods.py` (add `--lr full=<lr>` once set) | `results/comparison.csv` | No (needs the answer files) |
 | Figures | `python scripts/plot_results.py` | `figures/learning_forgetting.png`, `figures/accuracy_by_step.png`, `figures/cost.png` | No |
 | Memory at Qwen3-1.7B | `python scripts/memory_run.py --method <m>` (full FT also `--precision bf16`) | rows in `results/runs.csv` | Yes |
@@ -66,6 +66,12 @@ dollars and git commit to `results/runs.csv`.
 Per-question answer files (`results/*/*/test.jsonl`) and checkpoints are not in Git; they stay on the
 VM that produced them and are backed up to `gs://team11-fm-project`. After a grader change,
 `python scripts/regrade_gsm8k.py <files> --write` re-scores saved answers without a GPU.
+
+## Full fine-tuning (summary)
+Qwen3-0.6B, LR 1e-5 (sweep 5e-6 / 1e-5 / 2e-5), seeds 0–2, fp32 weights. Pooled over seeds vs untrained bf16:
+GSM8K 49.3% (−7.2 [−9.6, −4.7]), MMLU 46.7% (−0.5 [−1.1, +0.1]). Evaluation at batch 128 ran out of memory in fp32;
+fixed by storing the KV cache's keys in bf16 (identical answers, weights stay fp32).
+What we ran, what we tried and what we found: [docs/full_ft.md](docs/full_ft.md).
 
 ## Key settings
 
