@@ -1,3 +1,7 @@
-kind,a,b,eval,lr,models,seed_accuracies,seed_range,pooled_accuracy,mean_new_tokens,change_vs_own_baseline,change_vs_own_baseline_lo,change_vs_own_baseline_hi,own_baseline_name,change_vs_bf16,change_vs_bf16_lo,change_vs_bf16_hi,bf16_name
-method,qlora,,gsm8k,0.0002,qlora_lr0.0002_s0-step435 qlora_lr0.0002_s1-step435 qlora_lr0.0002_s2-step435,45.94 43.59 45.87,2.35,45.14,98.5,3.44,0.78,6.09,base-4bit,-11.35,-13.82,-8.79,base-bf16
-method,qlora,,mmlu,0.0002,qlora_lr0.0002_s0-step435 qlora_lr0.0002_s1-step435 qlora_lr0.0002_s2-step435,42.94 43.96 43.43,1.02,43.45,,-1.11,-1.81,-0.39,base-4bit,,,,
+kind,a,b,eval,lr,models,seed_accuracies,seed_range,pooled_accuracy,mean_new_tokens,change_vs_own_baseline,change_vs_own_baseline_lo,change_vs_own_baseline_hi,own_baseline_name,change_vs_bf16,change_vs_bf16_lo,change_vs_bf16_hi,bf16_name,difference,difference_lo,difference_hi,verdict
+method,lora,,gsm8k,0.0002,lora_lr0.0002_s0-step435 lora_lr0.0002_s1-step435 lora_lr0.0002_s2-step435,47.31 48.07 49.58,2.27,48.32,99.5,-8.16,-10.69,-5.63,base-bf16,,,,,,,,
+method,lora,,mmlu,0.0002,lora_lr0.0002_s0-step435 lora_lr0.0002_s1-step435 lora_lr0.0002_s2-step435,45.88 45.86 45.29,0.59,45.67,,-1.54,-2.2,-0.88,base-bf16,,,,,,,,
+method,qlora,,gsm8k,0.0002,qlora_lr0.0002_s0-step435 qlora_lr0.0002_s1-step435 qlora_lr0.0002_s2-step435,45.94 43.59 45.87,2.35,45.14,98.5,3.44,0.78,6.09,base-4bit,-11.35,-13.82,-8.79,base-bf16,,,,
+method,qlora,,mmlu,0.0002,qlora_lr0.0002_s0-step435 qlora_lr0.0002_s1-step435 qlora_lr0.0002_s2-step435,42.94 43.96 43.43,1.02,43.45,,-1.11,-1.81,-0.39,base-4bit,-3.77,-4.48,-3.03,base-bf16,,,,
+pair,qlora,lora,gsm8k,,,,,,,,,,,,,,,-3.18,-4.7,-1.67,inconclusive
+pair,qlora,lora,mmlu,,,,,,,,,,,,,,,-2.23,-2.77,-1.67,inconclusive
