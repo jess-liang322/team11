@@ -3,5 +3,11 @@ method,lora,,gsm8k,0.0002,lora_lr0.0002_s0-step435 lora_lr0.0002_s1-step435 lora
 method,lora,,mmlu,0.0002,lora_lr0.0002_s0-step435 lora_lr0.0002_s1-step435 lora_lr0.0002_s2-step435,45.88 45.86 45.29,0.59,45.67,,-1.54,-2.2,-0.88,base-bf16,,,,,,,,
 method,qlora,,gsm8k,0.0002,qlora_lr0.0002_s0-step435 qlora_lr0.0002_s1-step435 qlora_lr0.0002_s2-step435,45.94 43.59 45.87,2.35,45.14,98.5,3.44,0.78,6.09,base-4bit,-11.35,-13.82,-8.79,base-bf16,,,,
 method,qlora,,mmlu,0.0002,qlora_lr0.0002_s0-step435 qlora_lr0.0002_s1-step435 qlora_lr0.0002_s2-step435,42.94 43.96 43.43,1.02,43.45,,-1.11,-1.81,-0.39,base-4bit,-3.77,-4.48,-3.03,base-bf16,,,,
+method,full,,gsm8k,1e-05,full_lr1e-05_s0-step435 full_lr1e-05_s1-step435 full_lr1e-05_s2-step435,48.52 48.37 51.10,2.73,49.33,99.0,-7.15,-9.58,-4.7,base-bf16,,,,,,,,
+method,full,,mmlu,1e-05,full_lr1e-05_s0-step435 full_lr1e-05_s1-step435 full_lr1e-05_s2-step435,46.68 46.91 46.45,0.46,46.68,,-0.53,-1.14,0.07,base-bf16,,,,,,,,
 pair,qlora,lora,gsm8k,,,,,,,,,,,,,,,-3.18,-4.7,-1.67,inconclusive
 pair,qlora,lora,mmlu,,,,,,,,,,,,,,,-2.23,-2.77,-1.67,inconclusive
+pair,lora,full,gsm8k,,,,,,,,,,,,,,,-1.01,-2.3,0.25,inconclusive
+pair,lora,full,mmlu,,,,,,,,,,,,,,,-1.01,-1.41,-0.6,close
+pair,qlora,full,gsm8k,,,,,,,,,,,,,,,-4.2,-5.69,-2.65,not close
+pair,qlora,full,mmlu,,,,,,,,,,,,,,,-3.24,-3.87,-2.6,not close
