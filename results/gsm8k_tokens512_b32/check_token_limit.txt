@@ -1,0 +1,17 @@
+512 from results/gsm8k_tokens512_b32, 2048 from results/gsm8k_tokens2048
+
+base-4bit: 41.09% at 512 -> 41.17% at 2048 (+0.08 [+0.00, +0.23], paired 95% CI)
+  cut off at 512: 18; at 2048 these finished 15, wrong->right 1, right->wrong 0; still cut off at 2048: 3
+  ended before 512: 1301; identical text 1301 (100.0%); grade changed 0 (+0 / -0; noise if the batch sizes differ)
+
+base-bf16: 57.85% at 512 -> 57.92% at 2048 (+0.08 [+0.00, +0.23], paired 95% CI)
+  cut off at 512: 11; at 2048 these finished 8, wrong->right 1, right->wrong 0; still cut off at 2048: 3
+  ended before 512: 1308; identical text 1308 (100.0%); grade changed 0 (+0 / -0; noise if the batch sizes differ)
+
+qlora_lr0.0002_s0-step435: 46.25% at 512 -> 46.17% at 2048 (-0.08 [-0.23, +0.00], paired 95% CI)
+  cut off at 512: 32; at 2048 these finished 2, wrong->right 0, right->wrong 1; still cut off at 2048: 30
+  ended before 512: 1287; identical text 1287 (100.0%); grade changed 0 (+0 / -0; noise if the batch sizes differ)
+
+qlora_lr0.0002_s0-step435 minus each baseline, points [paired 95% CI], seed 0:
+  vs base-4bit  512: +5.16 [+2.12, +8.26]   2048: +5.00 [+1.97, +8.11]
+  vs base-bf16  512: -11.60 [-14.48, -8.72]   2048: -11.75 [-14.63, -8.87]
