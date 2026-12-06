@@ -108,5 +108,47 @@ its 4 arithmetic errors write a wrong sum for a correct expression (00522, 00920
 error. This fits the short reference style the models learned (~190 → ~100 new tokens), but 20
 answers cannot show that the shorter style causes the errors.
 
-## Full fine-tuning
-*To do once its LR is chosen.*
+## Full fine-tuning (`full_lr1e-05_s0-step435`, checked Dec 6)
+**Grader agrees with the human reading on 20 / 20.** Every answer ends with a `Final answer:`
+line (status `labeled`), none is truncated. Answers file: the full FT evaluation files shared on
+Dec 6 (1,319 rows, accuracy 48.52%, matching `results/main_full.csv`); same 20 questions as the
+QLoRA and LoRA checks.
+
+6 / 20 correct (30%; measured test accuracy 48.5%, within sampling noise for n = 20).
+
+| Question | Correct | Category | Note |
+|---|---|---|---|
+| 00788 | no | setup | ignores "he has $50" (150 − 50 = 100), as QLoRA and LoRA did |
+| 00861 | yes | | |
+| 00082 | yes | | |
+| 00530 | no | setup | counts 4 h for all 8 weeks, then adds the 5 h and 6 h weeks on top (48, reference 36), as LoRA did |
+| 01047 | no | setup | equation x + 4 + x/2 = 19 leaves out the second set (x), as QLoRA did; then combines it as 3x/2 + x and rounds 9.5 up to 10 |
+| 00995 | no | setup | doubles the $30 price instead of the mother's $6, then adds it to the price (84, reference 12) |
+| 00829 | no | setup | adds the 50,000 monthly total to weeks 1 and 3, leaves out week 2, then divides by 3 |
+| 00621 | yes | | |
+| 00976 | no | loses track | reads "4 fewer" correctly (11 boxes) but prices them at $6, repeats Sunday's pie line and sums it twice |
+| 00733 | no | setup | splits $20 among the 3 siblings and leaves out Greg (20 / 4 = 5); QLoRA and LoRA got this one right |
+| 00275 | no | setup | takes one-fifth of the second scene instead of four-fifths and leaves out the song's 54 lines |
+| 01165 | no | setup | builds the third complex (640) correctly, then collects only from it, as QLoRA and LoRA did |
+| 00129 | no | loses track | repeats three lines word for word, adds the two hourly rates instead of subtracting them, then divides by patients |
+| 00522 | yes | | |
+| 00241 | no | setup | counts the books as 2 × 2 + 1 (5, reference 6) |
+| 01014 | no | setup | subtracts $1 per kind of fruit; never uses the prices or the counts (16, reference 3) |
+| 00920 | no | arithmetic | 3 + 9 + 7 + 21 + 7 written as 43 (is 47); every step before it right. LoRA wrote the same wrong sum |
+| 00967 | yes | | |
+| 00777 | no | setup | treats the series' $6 price as a divisor (2,400 / 6) and never prices the older movies at $5 |
+| 00429 | yes | | |
+
+**Wrong answers (14):** setup 11, arithmetic 1, loses track 2. Every wrong answer was checked
+against its question text.
+
+**Compared with QLoRA and LoRA on the same 20 questions:** all three are right on 4 (00861, 00082,
+00621, 00429). Full FT is also right on 00522 and 00967 (QLoRA right, LoRA wrong) and wrong on 00733
+(both others right). On 00788, 00530, 01165 and 00920 at least two methods make the same mistake,
+down to the same wrong sum on 00920 (full FT and LoRA both write 43).
+
+**Reading:** as for QLoRA and LoRA, most mistakes (11 of 14) are a skipped or misread step, not a
+calculation error. Full FT's answers are as short as the adapters' (mean 98.5 new tokens on the
+test set, against 98.2 for LoRA, 97.6 for QLoRA and 190.6 for the untrained bf16 model), so all
+three methods learned the same short reference style. 20 answers per method cannot show that this
+style causes the errors, or separate the three methods.
