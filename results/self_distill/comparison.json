@@ -1,0 +1,33 @@
+{
+  "model": "selfdistill-lora_lr0.0002_s0-step264",
+  "baseline": "base-bf16",
+  "gsm8k": {
+    "accuracy": 57.32,
+    "baseline_accuracy": 56.48,
+    "change_vs_baseline": [
+      0.83,
+      -1.52,
+      3.18
+    ],
+    "main_lora_seed0_accuracy": 47.31,
+    "mean_new_tokens": 189.5,
+    "baseline_mean_new_tokens": 190.6,
+    "status_counts": {
+      "labeled": 1297,
+      "fallback": 15,
+      "boxed": 3,
+      "unparsed": 4
+    },
+    "truncated": 14
+  },
+  "mmlu": {
+    "accuracy": 47.14,
+    "baseline_accuracy": 47.22,
+    "change_vs_baseline": [
+      -0.08,
+      -0.5,
+      0.34
+    ],
+    "main_lora_seed0_accuracy": 45.88
+  }
+}
