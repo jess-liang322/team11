@@ -193,26 +193,32 @@ def bar_labels(ax, bars, texts):
                     textcoords="offset points", ha="center", fontsize=8, color=INK)
 
 
+EPOCH_UPDATES = 435  # one epoch: 6,973 examples at batch 16, the same for every method
+
+
 def cost(root, main, out):
     runs = read_csv(root / "results" / "runs.csv")
     methods = list(STYLE)  # fixed order and colours; methods without data say "pending"
-    # Training at 0.6B: the latest row per seed at the chosen LR (= the evaluated checkpoints).
+    # Training at 0.6B: the latest one-epoch row (435 updates) per seed at the chosen LR (= the
+    # evaluated checkpoints). Follow-up runs with the same method, LR and seed but other training
+    # data (e.g. self-distillation, 264 or 364 updates) must not stand in for the main runs.
+    def main_run(r, m, lr):
+        return (r["kind"] == "train" and r["method"] == m and r["model"] == "Qwen3-0.6B" and lr
+                and r["lr"] and abs(float(r["lr"]) - lr) < 1e-12 and r["updates"] == str(EPOCH_UPDATES))
+
     train = {}
     for m in methods:
         lr = chosen_lr(main.get(m, []))
         latest = {}
         for r in runs:
-            if r["kind"] == "train" and r["method"] == m and r["model"] == "Qwen3-0.6B" and lr \
-                    and r["lr"] and abs(float(r["lr"]) - lr) < 1e-12:
+            if main_run(r, m, lr):
                 latest[r["seed"]] = r
         if latest:
             rows = list(latest.values())
             mean = lambda k: sum(float(r[k]) for r in rows) / len(rows)  # noqa: E731
             members = sorted({r["member"] for r in rows})
             # same method + LR on another member's VM, not plotted: a check on VM-to-VM timing
-            other = [float(r["seconds"]) / 60 for r in runs if r["kind"] == "train" and r["method"] == m
-                     and r["model"] == "Qwen3-0.6B" and r["lr"] and abs(float(r["lr"]) - lr) < 1e-12
-                     and r["member"] not in members]
+            other = [float(r["seconds"]) / 60 for r in runs if main_run(r, m, lr) and r["member"] not in members]
             train[m] = {"gb": mean("peak_gpu_gb"), "min": mean("seconds") / 60, "usd": mean("usd"),
                         "members": members, "other_min": other,
                         "provisioning": "/".join(sorted({r["provisioning"] for r in rows})),
