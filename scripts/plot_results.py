@@ -96,21 +96,21 @@ def learning_forgetting(root, main, pooled, out):
                 markerfacecolor="white", markeredgewidth=1.5, zorder=2)
         p = pooled.get(method, {})
         g, m = pooled_vs_bf16(p["gsm8k"]) if p else None, pooled_vs_bf16(p["mmlu"]) if p else None
-        # step labels only at the first and last checkpoint; the last sits right of its marker on a
-        # white box, so it stays readable where it crosses the pooled error bars
+        # step labels only at the first and last checkpoint, below the marker; the last goes above
+        # instead when the pooled point (and its GSM8K error bar) lies lower, so the bar never crosses it
         ax.annotate(f"step {pts[1]['step']}", (x[1], y[1]), xytext=(0, -13),
                     textcoords="offset points", ha="center", fontsize=8, color=INK_2)
-        ax.annotate(f"step {pts[-1]['step']}", (x[-1], y[-1]), xytext=(7, -3), textcoords="offset points",
-                    ha="left", fontsize=8, color=INK_2, zorder=5,
-                    bbox={"boxstyle": "square,pad=0.1", "fc": "white", "ec": "none"})
+        above = bool(m) and m[0] < y[-1]
+        ax.annotate(f"step {pts[-1]['step']}", (x[-1], y[-1]), xytext=(0, 7 if above else -13),
+                    textcoords="offset points", ha="center", fontsize=8, color=INK_2)
         if g and m:  # pooled final result, paired 95% CIs on both axes
             ax.errorbar(g[0], m[0], xerr=[[g[0] - g[1]], [g[2] - g[0]]], yerr=[[m[0] - m[1]], [m[2] - m[0]]],
                         fmt=s["marker"], color=s["color"], markersize=10, markeredgecolor="white",
                         markeredgewidth=1.5, elinewidth=1.5, capsize=3, zorder=3)
-            lx, ly = g[0], m[2]
+            lx, ly = g[2], m[0]  # name right of the pooled point's GSM8K error bar: clear of the curves
         else:
             lx, ly = x[-1], y[-1]
-        ax.annotate(s["label"], (lx, ly), xytext=(0, 6), textcoords="offset points", ha="center",
+        ax.annotate(s["label"], (lx, ly), xytext=(6, -4), textcoords="offset points", ha="left",
                     fontsize=10, color=INK, fontweight="bold")
         if p and p["gsm8k"]["own_baseline_name"] != "base-bf16":  # e.g. QLoRA vs untrained 4-bit
             og, om = (float(p[ev]["change_vs_own_baseline"]) for ev in ("gsm8k", "mmlu"))
@@ -193,28 +193,36 @@ def bar_labels(ax, bars, texts):
                     textcoords="offset points", ha="center", fontsize=8, color=INK)
 
 
+EPOCH_UPDATES = 435  # one epoch: 6,973 examples at batch 16, the same for every method
+
+
 def cost(root, main, out):
     runs = read_csv(root / "results" / "runs.csv")
     methods = list(STYLE)  # fixed order and colours; methods without data say "pending"
-    # Training at 0.6B: the latest row per seed at the chosen LR (= the evaluated checkpoints).
+    # Training at 0.6B: the latest one-epoch row (435 updates) per seed at the chosen LR (= the
+    # evaluated checkpoints). Follow-up runs with the same method, LR and seed but other training
+    # data (e.g. self-distillation, 264 or 364 updates) must not stand in for the main runs.
+    def main_run(r, m, lr):
+        return (r["kind"] == "train" and r["method"] == m and r["model"] == "Qwen3-0.6B" and lr
+                and r["lr"] and abs(float(r["lr"]) - lr) < 1e-12 and r["updates"] == str(EPOCH_UPDATES))
+
     train = {}
     for m in methods:
         lr = chosen_lr(main.get(m, []))
         latest = {}
         for r in runs:
-            if r["kind"] == "train" and r["method"] == m and r["model"] == "Qwen3-0.6B" and lr \
-                    and r["lr"] and abs(float(r["lr"]) - lr) < 1e-12:
+            if main_run(r, m, lr):
                 latest[r["seed"]] = r
         if latest:
             rows = list(latest.values())
             mean = lambda k: sum(float(r[k]) for r in rows) / len(rows)  # noqa: E731
             members = sorted({r["member"] for r in rows})
             # same method + LR on another member's VM, not plotted: a check on VM-to-VM timing
-            other = [float(r["seconds"]) / 60 for r in runs if r["kind"] == "train" and r["method"] == m
-                     and r["model"] == "Qwen3-0.6B" and r["lr"] and abs(float(r["lr"]) - lr) < 1e-12
-                     and r["member"] not in members]
+            other = [float(r["seconds"]) / 60 for r in runs if main_run(r, m, lr) and r["member"] not in members]
             train[m] = {"gb": mean("peak_gpu_gb"), "min": mean("seconds") / 60, "usd": mean("usd"),
-                        "members": members, "other_min": other}
+                        "members": members, "other_min": other,
+                        "provisioning": "/".join(sorted({r["provisioning"] for r in rows})),
+                        "usd_per_hour": mean("usd_per_hour")}
     big = {r["run_id"]: r for r in runs if r["kind"] == "memory"}  # Qwen3-1.7B memory-only runs
     infer = {k: json.loads((root / "results" / "inference" / f"{k}.json").read_text())
              for k in ("bf16", "lora", "qlora") if (root / "results" / "inference" / f"{k}.json").exists()}
@@ -263,7 +271,10 @@ def cost(root, main, out):
     for i, m in enumerate(methods):
         t = train.get(m)
         b = ax.bar(i, t["min"] if t else 0, 0.6, color=STYLE[m]["color"])
-        bar_labels(ax, b, [f"{t['min']:.1f} min\n${t['usd']:.3f}" if t else "pending"])
+        # $ as actually paid; a method not trained on Spot says so (its Spot equivalent is in the note)
+        bar_labels(ax, b, [f"{t['min']:.1f} min\n${t['usd']:.3f}" + ("" if t["provisioning"] == "spot"
+                                                                     else f"\n({t['provisioning']})")
+                           if t else "pending"])
     ax.set_xticks(range(len(methods)), [STYLE[m]["label"] for m in methods])
     ax.set_title("Training time, 1 epoch at 0.6B (min)", color=INK, fontsize=10, loc="left")
     # (c, d) inference per serving mode: one series, so one neutral colour; names on the axis
@@ -290,8 +301,14 @@ def cost(root, main, out):
         if t["other_min"]:
             part += " (same run on another VM: " + ", ".join(f"{v:.1f}" for v in t["other_min"]) + " min)"
         vms.append(part)
+    spot = next((t["usd_per_hour"] for t in train.values() if t["provisioning"] == "spot"), None)
+    rates = f"Spot ${spot:.2f}/h" if spot else "see runs.csv"
+    for m, t in train.items():  # cost as paid, plus what the same minutes cost at Spot, so methods compare
+        if t["provisioning"] != "spot":
+            rates += (f" ({STYLE[m]['label']}: {t['provisioning']} ${t['usd_per_hour']:.2f}/h"
+                      + (f"; ${t['min'] / 60 * spot:.3f} at Spot" if spot else "") + ")")
     fig.text(0.01, 0.01,
-             "Memory and time: mean over the evaluated seeds (results/runs.csv), NVIDIA L4, Spot $0.28/h; time = "
+             f"Memory and time: mean over the evaluated seeds (results/runs.csv), NVIDIA L4, {rates}; time = "
              "training loop only (loading and saving excluded).\nSame GPU type and requirements-gpu.txt on every VM; "
              + "; ".join(vms) + ".\nInference: 128 new tokens, median of repeats (results/inference/); trained values don't "
              "change speed, so one run per serving mode. $/1M tokens assumes the GPU is kept fully busy "
