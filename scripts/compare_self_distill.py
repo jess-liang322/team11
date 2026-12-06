@@ -1,9 +1,12 @@
-"""Compare the self-distilled LoRA model with the untrained bf16 model and the main LoRA run.
+"""Compare a follow-up model with an untrained baseline and the main (0.6B) LoRA run.
 
 Paired 95% bootstrap CIs vs the untrained bf16 model (same questions, per-question files from
 this VM), plus the main LoRA run's seed-0 final checkpoint from results/main_lora.csv for context.
-Usage (repo root):  python scripts/compare_self_distill.py --name selfdistill-lora_lr0.0002_s0-step<N>
-Writes results/self_distill/comparison.json.
+Usage (repo root):
+    python scripts/compare_self_distill.py --name selfdistill-lora_lr0.0002_s0-step<N>
+    python scripts/compare_self_distill.py --name 1.7b-lora_lr0.0002_s0-step435 --baseline base-bf16-1.7b \
+        --out results/scale_1.7b/comparison.json
+Writes --out (default results/self_distill/comparison.json).
 """
 import argparse
 import csv
@@ -26,16 +29,18 @@ def load(root, ev, name, kind):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--name", required=True, help="results folder name of the self-distilled checkpoint")
+    p.add_argument("--name", required=True, help="results folder name of the checkpoint")
+    p.add_argument("--baseline", default=BASE, help="results folder name of the untrained model to compare with")
+    p.add_argument("--out", default="results/self_distill/comparison.json")
     args = p.parse_args()
     root = formatting.find_repo_root()
 
     main_lora = {r["model"]: r for r in csv.DictReader(open(root / "results/main_lora.csv"))}[MAIN_LORA]
-    out = {"model": args.name, "baseline": BASE}
+    out = {"model": args.name, "baseline": args.baseline}
     for ev in ("gsm8k", "mmlu"):
-        rows, base_rows = load(root, ev, args.name, "rows"), load(root, ev, BASE, "rows")
+        rows, base_rows = load(root, ev, args.name, "rows"), load(root, ev, args.baseline, "rows")
         diff, lo, hi = paired_bootstrap(*pair_by_id(rows, base_rows))
-        summary, base_summary = load(root, ev, args.name, "summary"), load(root, ev, BASE, "summary")
+        summary, base_summary = load(root, ev, args.name, "summary"), load(root, ev, args.baseline, "summary")
         out[ev] = {
             "accuracy": round(100 * summary["accuracy"], 2),
             "baseline_accuracy": round(100 * base_summary["accuracy"], 2),
@@ -48,14 +53,14 @@ def main():
             out[ev]["status_counts"] = summary["status_counts"]
             out[ev]["truncated"] = summary["truncated"]
 
-    path = root / "results/self_distill/comparison.json"
+    path = root / args.out
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=2) + "\n")
     for ev in ("gsm8k", "mmlu"):
         r = out[ev]
         d, lo, hi = r["change_vs_baseline"]
-        print(f"{ev.upper():6} self-distilled {r['accuracy']:.1f}% | untrained {r['baseline_accuracy']:.1f}% "
-              f"| change {d:+.1f} [{lo:+.1f}, {hi:+.1f}] | main LoRA s0 {r['main_lora_seed0_accuracy']:.1f}%")
+        print(f"{ev.upper():6} {args.name} {r['accuracy']:.1f}% | {args.baseline} {r['baseline_accuracy']:.1f}% "
+              f"| change {d:+.1f} [{lo:+.1f}, {hi:+.1f}] | 0.6B main LoRA s0 {r['main_lora_seed0_accuracy']:.1f}%")
     print(f"answer length: {out['gsm8k']['mean_new_tokens']:.0f} tokens "
           f"(untrained {out['gsm8k']['baseline_mean_new_tokens']:.0f})")
     print(f"saved {path}")

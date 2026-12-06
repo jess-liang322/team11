@@ -16,7 +16,7 @@ import time
 import torch
 
 from team11 import formatting
-from team11.modeling import load_checkpoint, load_model, save_checkpoint
+from team11.modeling import MODELS, load_checkpoint, load_model, model_extra, model_of, save_checkpoint
 from team11.runlog import log_run
 from team11.training import (METHODS, TrainConfig, checkpoint_steps, example_order,
                              lr_multiplier, run_name, total_steps)
@@ -34,9 +34,13 @@ def parse_args():
     p.add_argument("--max-steps", type=int, default=None, help="stop early (pilots only)")
     p.add_argument("--out-dir", default="checkpoints")
     p.add_argument("--check-reload", action="store_true", help="after training, reload the last checkpoint and compare")
+    p.add_argument("--model", default="0.6b", choices=sorted(MODELS),
+                   help="0.6b = every main result; 1.7b = Dec 6 follow-up (same settings, bigger model)")
     args = p.parse_args()
-    cfg = TrainConfig(method=args.method, lr=args.lr, seed=args.seed, epochs=args.epochs,
-                      extra={"train_file": args.train_file, "max_steps": args.max_steps})
+    extra = {"train_file": args.train_file, "max_steps": args.max_steps}
+    if args.model != "0.6b":
+        extra.update(model_extra(args.model))  # stored in every checkpoint's config.json
+    cfg = TrainConfig(method=args.method, lr=args.lr, seed=args.seed, epochs=args.epochs, extra=extra)
     return cfg, args
 
 
@@ -143,15 +147,16 @@ def main():
     print(cfg.to_dict())
     run_dir = formatting.find_repo_root() / args.out_dir / run_name(cfg.method, cfg.lr, cfg.seed)
     torch.manual_seed(cfg.seed)  # LoRA's A matrices are initialised randomly, so the seed matters at load time
-    model = load_model(cfg)
+    model_id, revision = model_of(cfg)
+    model = load_model(cfg, model_id, revision)
     describe(model)
-    tokenizer = formatting.load_tokenizer()
+    tokenizer = formatting.load_tokenizer(model_id, revision)
     stats = train(model, cfg, tokenizer, run_dir)
     n_steps = stats["n_steps"]
     if args.check_reload:
         check_reload(model, tokenizer, run_dir / f"step{n_steps}")
     log_run(run_dir.name, "train_pilot" if cfg.extra["max_steps"] else "train", stats["seconds"],
-            method=cfg.method, model=formatting.MODEL_ID.split("/")[-1], lr=f"{cfg.lr:g}", seed=cfg.seed,
+            method=cfg.method, model=model_id.split("/")[-1], lr=f"{cfg.lr:g}", seed=cfg.seed,
             updates=n_steps, gpu=torch.cuda.get_device_name(), s_per_update=round(stats["seconds"] / n_steps, 2),
             peak_gpu_gb=round(stats["peak_gb"], 2), result=f"mean loss last 20 updates {stats['final_loss']:.3f}",
             notes=f"epochs {cfg.epochs:g}; training time only (load and saving excluded)"

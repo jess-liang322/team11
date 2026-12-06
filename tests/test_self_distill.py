@@ -57,12 +57,12 @@ def test_generation_resumes_after_an_interruption(tmp_path, monkeypatch):
         return [(f"answer to {r['id']}\nFinal answer: 5", 9, True) for r in rows]
 
     monkeypatch.setattr(sd, "CHUNK", 2)
-    monkeypatch.setattr(sd, "load_for_eval", lambda baseline: (None, "base-bf16", {}))
-    monkeypatch.setattr(sd.formatting, "load_tokenizer", lambda: None)
+    monkeypatch.setattr(sd, "load_for_eval", lambda baseline, model: (None, "base-bf16", {"model_id": "m", "model_revision": "r"}))
+    monkeypatch.setattr(sd.formatting, "load_tokenizer", lambda *a: None)
     monkeypatch.setattr(sd, "load_generate_all", lambda: fake_generate_all)
     rows = [row(i) for i in range(5)]
     path = tmp_path / "generated.jsonl"
-    args = type("Args", (), {"batch_size": 128, "max_new_tokens": 512})()
+    args = type("Args", (), {"batch_size": 128, "max_new_tokens": 512, "teacher": "0.6b"})()
 
     try:
         sd.generate_missing(rows, path, args)
