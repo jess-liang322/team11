@@ -1,8 +1,8 @@
 # Draft: QLoRA results for the report and slides (Nov 29)
 
 Draft text for the QLoRA parts of the report (NeurIPS, 6–8 pages) and the Dec 9 slides. Every
-number comes from a committed file, named in brackets. Comparisons with LoRA and full FT are left
-as *[pending]* until their test evaluations exist; fill them in from `results/comparison.csv`.
+number comes from a committed file, named in brackets. Comparisons with LoRA and full FT come
+from `results/comparison.csv` (all three methods filled in Dec 6).
 
 ## Report: results paragraph (QLoRA)
 
@@ -59,7 +59,10 @@ fine-tuned by Biderman et al. (2024), was already post-trained to reason at leng
 SFT mostly shapes format and behaviour). We observe shorter answers and lower accuracy together, but
 have not isolated the cause of the accuracy difference.
 
-QLoRA vs LoRA (pooled, "close" = 95% CI inside ±2 points): *[pending: LoRA seeds 1–2 and test eval]*.
+QLoRA vs LoRA (pooled, "close" = 95% CI inside ±2 points): GSM8K −3.2 [−4.7, −1.7], MMLU
+−2.2 [−2.8, −1.7], both inconclusive: QLoRA is reliably lower, but the intervals straddle −2.
+QLoRA vs full FT: GSM8K −4.2 [−5.7, −2.6], MMLU −3.2 [−3.9, −2.6], both not close. (LoRA vs full FT:
+GSM8K −1.0 [−2.3, +0.2] inconclusive, MMLU −1.0 [−1.4, −0.6] close.) [`results/comparison.csv`]
 Similar validation scores (53.4% vs 53.8%, one seed) do not establish closeness; only the paired
 test comparison can.
 
@@ -115,7 +118,7 @@ memory, so this is an implementation choice, not an exact reproduction of the pa
 
 All rows are matched 20-update runs on the same first 20 batches (0.6B: Nov 26 pilots; 1.7B: memory
 runs). Full one-epoch runs peak higher because later batches contain longer examples (LoRA 5.00 GB /
-1.74 s, QLoRA 4.34 GB / 2.26 s; full FT's main run is pending). The bf16 full-FT row is a memory
+1.74 s, QLoRA 4.34 GB / 2.26 s, full FT 13.91 GB / 1.52 s). The bf16 full-FT row is a memory
 reference only and is not part of the fp32-trainable-weights comparison. The direction matches our
 HW3 runs (Qwen2.5-0.5B, 2,000 GSM8K examples): QLoRA 3.5 GB vs LoRA 5.4 GB vs full FT 11.4 GB, with
 QLoRA slightly less accurate (0.297 vs 0.327), at a different model, data size and precision.

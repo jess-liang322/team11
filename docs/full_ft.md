@@ -45,7 +45,9 @@ Training: ~660 s per run (1.52 s/update), peak 13.9 GB, ~$0.13 per run on-demand
 | MMLU | **46.7%** | 46.7 / 46.9 / 46.5 (range 0.5) | **−0.5 [−1.1, +0.1]** |
 
 For comparison, LoRA pooled: GSM8K −8.2 [−10.7, −5.6], MMLU −1.5 [−2.2, −0.9] (Candis, Nov 30).
-The full-vs-LoRA close tests need every method's per-question files in one place (bucket); to do.
+Close tests (rule of Nov 28, seed-pooled, Dec 6): LoRA − full FT GSM8K −1.0 [−2.3, +0.2]
+(inconclusive), MMLU −1.0 [−1.4, −0.6] (close); QLoRA − full FT GSM8K −4.2 [−5.7, −2.6], MMLU
+−3.2 [−3.9, −2.6] (not close). All in `results/comparison.csv`; see the Dec 6 row of `docs/decisions.md`.
 Per-checkpoint file: `results/main_full.csv`. Probability mass on A–D ≥ 0.997 throughout.
 
 ## 3. What we tried: the evaluation OOM
