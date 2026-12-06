@@ -43,3 +43,35 @@ def test_too_long_examples_are_dropped(tokenizer):
     long_answer = "Let me think. " * 300 + "\nFinal answer: 5"
     kept, records, _ = sd.choose([row(0)], [(long_answer, 500, True)], tokenizer, max_length=512)
     assert not kept and records[0]["reason"] == "longer than 512 tokens"
+
+
+def test_generation_resumes_after_an_interruption(tmp_path, monkeypatch):
+    """A Spot reclaim mid-run: the rerun answers only the questions not saved yet."""
+    calls = []
+
+    def fake_generate_all(model, tokenizer, rows, batch_size, max_new_tokens):
+        calls.append([r["id"] for r in rows])
+        if len(calls) == 2 and not getattr(fake_generate_all, "crashed", False):
+            fake_generate_all.crashed = True
+            raise RuntimeError("VM reclaimed")
+        return [(f"answer to {r['id']}\nFinal answer: 5", 9, True) for r in rows]
+
+    monkeypatch.setattr(sd, "CHUNK", 2)
+    monkeypatch.setattr(sd, "load_for_eval", lambda baseline: (None, "base-bf16", {}))
+    monkeypatch.setattr(sd.formatting, "load_tokenizer", lambda: None)
+    monkeypatch.setattr(sd, "load_generate_all", lambda: fake_generate_all)
+    rows = [row(i) for i in range(5)]
+    path = tmp_path / "generated.jsonl"
+    args = type("Args", (), {"batch_size": 128, "max_new_tokens": 512})()
+
+    try:
+        sd.generate_missing(rows, path, args)
+    except RuntimeError:
+        pass
+    assert len(sd.load_answers(path)) == 2             # the first chunk was saved before the crash
+    sd.generate_missing(rows, path, args)                # rerun after the "reclaim"
+    saved = sd.load_answers(path)
+    assert sorted(saved) == [r["id"] for r in rows]       # every question answered exactly once
+    assert calls[-2:] == [["gsm8k-train-00002", "gsm8k-train-00003"], ["gsm8k-train-00004"]]
+    sd.generate_missing(rows, path, args)                # nothing left: no model is loaded again
+    assert len(calls) == 4

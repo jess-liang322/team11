@@ -16,7 +16,11 @@ Then train on it (same settings as the LoRA main runs):
     python scripts/train.py --method lora --lr 2e-4 --seed 0 \
         --train-file data/self_distill/train.jsonl --out-dir checkpoints_selfdistill
 
+Resumable: answers are saved every 512 questions (data/self_distill/generated.jsonl); after a Spot
+reclaim, rerun the same command and it continues where it stopped.
+
 Writes:
+    data/self_distill/generated.jsonl   raw answers, saved as they are generated
     data/self_distill/train.jsonl       kept examples, same format as data/gsm8k_prepared/train.jsonl
     data/self_distill/all_answers.jsonl every generated answer with its grade (for audits)
     results/self_distill/data_summary.json  counts: kept, and dropped by reason (commit this one)
@@ -24,6 +28,7 @@ Writes:
 import argparse
 import importlib.util
 import json
+import os
 from collections import Counter
 
 from team11 import formatting
@@ -31,6 +36,7 @@ from team11.grading import grade_answer
 from team11.modeling import git_commit, load_for_eval
 from team11.training import TrainConfig
 
+CHUNK = 512  # questions answered between saves (~7 min on an L4)
 KEEP_STATUSES = {"labeled", "boxed"}  # a clear final answer; "fallback" (last number) can be right by luck
 
 
@@ -86,6 +92,40 @@ def write_jsonl(path, rows):
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
 
+def load_answers(path):
+    """Answers generated so far (one JSON line per question), keyed by question id."""
+    if not path.exists():
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return {a["id"]: a for a in map(json.loads, filter(str.strip, f))}
+
+
+def generate_missing(rows, answers_path, args):
+    """Answer the questions not yet in answers_path, saving after every chunk of CHUNK questions.
+
+    A Spot VM can be reclaimed at any moment; rerunning the script continues where it stopped.
+    """
+    done = load_answers(answers_path)
+    todo = [r for r in rows if r["id"] not in done]
+    print(f"{len(rows) - len(todo)} of {len(rows)} questions already answered; {len(todo)} to go")
+    if not todo:
+        return
+    model, _, _ = load_for_eval(baseline="bf16")  # the untrained model, exactly as in evaluation
+    tokenizer = formatting.load_tokenizer()
+    generate_all = load_generate_all()
+    answers_path.parent.mkdir(parents=True, exist_ok=True)
+    for start in range(0, len(todo), CHUNK):
+        chunk = todo[start:start + CHUNK]
+        answers = generate_all(model, tokenizer, chunk, args.batch_size, args.max_new_tokens)
+        with open(answers_path, "a", encoding="utf-8") as f:
+            for row, (text, n_tokens, ended) in zip(chunk, answers):
+                f.write(json.dumps({"id": row["id"], "output": text, "n_tokens": n_tokens, "ended": ended},
+                                   ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())  # on disk before the next chunk, in case the VM is reclaimed
+        print(f"saved {min(start + CHUNK, len(todo))}/{len(todo)} new answers", flush=True)
+
+
 def main():
     args = parse_args()
     root = formatting.find_repo_root()
@@ -93,9 +133,11 @@ def main():
     if args.limit:
         rows = rows[:args.limit]
 
-    model, _, _ = load_for_eval(baseline="bf16")  # the untrained model, exactly as in evaluation
+    answers_path = root / "data/self_distill/generated.jsonl"
+    generate_missing(rows, answers_path, args)
+    saved = load_answers(answers_path)
+    answers = [(saved[r["id"]]["output"], saved[r["id"]]["n_tokens"], saved[r["id"]]["ended"]) for r in rows]
     tokenizer = formatting.load_tokenizer()
-    answers = load_generate_all()(model, tokenizer, rows, args.batch_size, args.max_new_tokens)
     kept, records, reasons = choose(rows, answers, tokenizer, TrainConfig(method="lora", lr=0.0).max_length)
 
     write_jsonl(root / "data/self_distill/train.jsonl", kept)
