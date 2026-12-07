@@ -1,0 +1,116 @@
+{
+  "full": {
+    "baseline": "base-bf16",
+    "baseline_gsm8k": 56.48,
+    "baseline_mmlu": 47.22,
+    "baseline_mean_new_tokens": 190.6,
+    "refs": {
+      "model": "full_lr1e-05_s0-step435",
+      "gsm8k": 48.52,
+      "gsm8k_change": [
+        -7.96,
+        -10.77,
+        -5.16
+      ],
+      "mmlu": 46.68,
+      "mmlu_change": [
+        -0.53,
+        -1.18,
+        0.11
+      ],
+      "mean_new_tokens": 98.5
+    },
+    "1.7b": {
+      "model": "distill1.7b-full_lr1e-05_s0-step364",
+      "gsm8k": 65.81,
+      "gsm8k_change": [
+        9.33,
+        6.67,
+        11.98
+      ],
+      "mmlu": 46.94,
+      "mmlu_change": [
+        -0.27,
+        -0.82,
+        0.27
+      ],
+      "mean_new_tokens": 225.4
+    }
+  },
+  "lora": {
+    "baseline": "base-bf16",
+    "baseline_gsm8k": 56.48,
+    "baseline_mmlu": 47.22,
+    "baseline_mean_new_tokens": 190.6,
+    "refs": {
+      "model": "lora_lr0.0002_s0-step435",
+      "gsm8k": 47.31,
+      "gsm8k_change": [
+        -9.17,
+        -12.05,
+        -6.29
+      ],
+      "mmlu": 45.88,
+      "mmlu_change": [
+        -1.34,
+        -2.11,
+        -0.58
+      ],
+      "mean_new_tokens": 98.2
+    },
+    "1.7b": {
+      "model": "distill1.7b-lora_lr0.0002_s0-step364",
+      "gsm8k": 65.28,
+      "gsm8k_change": [
+        8.79,
+        6.14,
+        11.45
+      ],
+      "mmlu": 46.38,
+      "mmlu_change": [
+        -0.83,
+        -1.45,
+        -0.21
+      ],
+      "mean_new_tokens": 225.7
+    }
+  },
+  "qlora": {
+    "baseline": "base-4bit",
+    "baseline_gsm8k": 41.7,
+    "baseline_mmlu": 44.55,
+    "baseline_mean_new_tokens": 204.1,
+    "refs": {
+      "model": "qlora_lr0.0002_s0-step435",
+      "gsm8k": 45.94,
+      "gsm8k_change": [
+        4.25,
+        1.29,
+        7.2
+      ],
+      "mmlu": 42.94,
+      "mmlu_change": [
+        -1.61,
+        -2.41,
+        -0.75
+      ],
+      "mean_new_tokens": 97.6
+    },
+    "1.7b": {
+      "model": "distill1.7b-qlora_lr0.0002_s0-step364",
+      "gsm8k": 61.56,
+      "gsm8k_change": [
+        19.86,
+        17.13,
+        22.67
+      ],
+      "mmlu": 44.39,
+      "mmlu_change": [
+        -0.16,
+        -0.8,
+        0.48
+      ],
+      "mean_new_tokens": 225.4
+    }
+  }
+}
