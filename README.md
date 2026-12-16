@@ -14,6 +14,11 @@ tuned per method and 3 seeds each, and compare:
 Training uses NVIDIA NeMo AutoModel's model class (`NeMoAutoModelForCausalLM`) with our own training
 loop, on one **NVIDIA L4 (24 GB)** on Google Cloud.
 
+Fine-tuning on GSM8K's reference solutions lowered GSM8K accuracy for full FT and LoRA. After the
+main results were frozen (Dec 4), follow-up experiments tested why: a larger model (Qwen3-1.7B),
+training on the model's own correct answers, and training on Qwen3-1.7B's correct answers with all
+three methods. See [Follow-up experiments](#follow-up-experiments-after-the-dec-4-results-freeze).
+
 **Team:** Candis Wu, Nikolaj Kim, Kira Jackson, Srinidhi Sathish, Jiasong Liang. Workstreams: data
 preparation · full fine-tuning · LoRA/QLoRA implementation · benchmark evaluation · resource
 measurement and analysis (leads are named in the report and slides).
@@ -67,6 +72,22 @@ Per-question answer files (`results/*/*/test.jsonl`) and checkpoints are not in 
 VM that produced them and are backed up to `gs://team11-fm-project`. After a grader change,
 `python scripts/regrade_gsm8k.py <files> --write` re-scores saved answers without a GPU.
 
+## Follow-up experiments (after the Dec 4 results freeze)
+
+One seed (0) each, otherwise the main-run settings: one epoch, batch 16, LR 2e-4 for LoRA and QLoRA
+and 1e-5 for full FT. Each `run_*.sh` script runs its whole experiment on one L4 VM (in `tmux` or with
+`nohup`), skips finished steps when restarted after a Spot reclaim, and shuts the VM down at the end
+(`NO_SHUTDOWN=1` keeps it running). Reasons and results: [docs/decisions.md](docs/decisions.md), Dec 6 rows.
+
+| Result | Command | Output | GPU? |
+|---|---|---|---|
+| Self-distillation: 0.6B LoRA trained on the untrained 0.6B model's own correct answers (264 updates) | `bash scripts/run_self_distill.sh` | `results/self_distill/`, `results/{gsm8k,mmlu}/selfdistill-lora_lr0.0002_s0-step264/` | Yes (~2.5 h) |
+| Scale: LoRA on Qwen3-1.7B with the reference solutions, vs untrained Qwen3-1.7B | `bash scripts/run_followups.sh` (steps C) | `results/scale_1.7b/comparison.json`, `results/{gsm8k,mmlu}/base-bf16-1.7b/`, `results/{gsm8k,mmlu}/1.7b-lora_lr0.0002_s0-step435/` | Yes (~5 h with the next row) |
+| Distillation: 0.6B LoRA trained on Qwen3-1.7B's correct answers (364 updates) | same script (steps A) | `results/distill_1.7b/`, `results/{gsm8k,mmlu}/distill1.7b-lora_lr0.0002_s0-step364/` | Yes |
+| Full FT and QLoRA on Qwen3-1.7B's answers; per-method comparison with the main runs | `bash scripts/run_distill_methods.sh` (needs `data/distill_1.7b/train.jsonl` from `run_followups.sh`) | `results/distill_methods/comparison.json`, `results/{gsm8k,mmlu}/distill1.7b-full_lr1e-05_s0-step364/`, `results/{gsm8k,mmlu}/distill1.7b-qlora_lr0.0002_s0-step364/` | Yes (~2–3 h) |
+| Comparisons only, from saved answer files | `python scripts/compare_self_distill.py --name <run>` (the forms for the 1.7B and distillation runs are in the script's docstring) and `python scripts/compare_distill_methods.py` | the `comparison.json` files above | No (needs the answer files) |
+| Follow-up analysis: paired differences, answer lengths, recovery plots | run `notebooks/Team11_Post_Experiments_Investigation_Plots.ipynb` (Colab or Jupyter) with the per-question answer files uploaded as archives; the archive names it expects are in its first code cells | `post_experiment_analysis/<timestamp>/outputs/` (not in Git) | No (needs the answer files) |
+
 ## Full fine-tuning (summary)
 Qwen3-0.6B, LR 1e-5 (sweep 5e-6 / 1e-5 / 2e-5), seeds 0–2, fp32 weights. Pooled over seeds vs untrained bf16:
 GSM8K 49.3% (−7.2 [−9.6, −4.7]), MMLU 46.7% (−0.5 [−1.1, +0.1]). Evaluation at batch 128 ran out of memory in fp32;
@@ -92,13 +113,15 @@ Each is explained, with reasons and dates, in [docs/decisions.md](docs/decisions
 
 ## Repo layout
 ```
-notebooks/        01 data prep (no GPU), 02 NeMo pilot (GPU)
+notebooks/        01 data prep (no GPU), 02 NeMo pilot (GPU), follow-up analysis (no GPU)
 src/team11/       shared code: formatting, grading, modeling, training settings, mmlu, stats, runlog
 scripts/          training, evaluation, analysis (see the table above) and environment checks
-results/          runs.csv (every kept run), per-model summaries, main_<m>.csv, comparison.csv
+results/          runs.csv (every kept run), per-model summaries, main_<m>.csv, comparison.csv;
+                  follow-ups in self_distill/, scale_1.7b/, distill_1.7b/, distill_methods/
 figures/          report figures
 tests/            pytest: grader, data hashes, chat template, loss mask, stats, MMLU format, eval checks
-docs/             decisions.md (decision log), project_map.md (HW3 → repo), gcp_setup.md, hand_check.md
+docs/             decisions.md (decision log), full_ft.md (full FT write-up), project_map.md (HW3 → repo),
+                  gcp_setup.md, hand_check.md, report_draft_qlora.md (QLoRA draft text for the report)
 ```
 Never commit data, checkpoints, model weights, tokens or keys.
 
