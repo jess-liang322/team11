@@ -45,4 +45,4 @@ gcloud compute instances stop team11-l4 --zone=us-central1-a             # alway
 - **Larger models:** download the full snapshot once before the first run
   (`python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-1.7B', revision='<pinned>')"`);
   NeMo loads with `local_files_only=True` and fails on a partial cache.
-- **Back up** answer files and final checkpoints to `gs://team11-fm-project` (see summary.md).
+- **Back up** answer files and final checkpoints to `gs://team11-fm-project` (see README).

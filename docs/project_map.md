@@ -45,4 +45,3 @@ Seed 0 should list only steps 87, 174, 261, 348, 435.
 ## Where things are written down
 - `docs/decisions.md`: every decision and **why**. Read this before changing a setting.
 - `results/runs.csv`: one row per run, with time, memory and dollars. Rows are added only from the VM.
-- `summary.md`: the project summary and current status.
