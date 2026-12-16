@@ -1,0 +1,32 @@
+{
+  "model": "1.7b-lora_lr0.0002_s0-step435",
+  "baseline": "base-bf16-1.7b",
+  "gsm8k": {
+    "accuracy": 65.88,
+    "baseline_accuracy": 80.74,
+    "change_vs_baseline": [
+      -14.86,
+      -17.51,
+      -12.21
+    ],
+    "main_lora_seed0_accuracy": 47.31,
+    "mean_new_tokens": 91.0,
+    "baseline_mean_new_tokens": 226.7,
+    "status_counts": {
+      "labeled": 1311,
+      "fallback": 7,
+      "unparsed": 1
+    },
+    "truncated": 7
+  },
+  "mmlu": {
+    "accuracy": 59.97,
+    "baseline_accuracy": 60.16,
+    "change_vs_baseline": [
+      -0.19,
+      -0.77,
+      0.39
+    ],
+    "main_lora_seed0_accuracy": 45.88
+  }
+}
