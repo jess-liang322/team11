@@ -1,4 +1,4 @@
-# team11: Full Fine-Tuning vs. LoRA vs. QLoRA, and What Is Forgotten
+# Team 11: Full Fine-Tuning vs. LoRA vs. QLoRA, and What Is Forgotten
 
 COMS 4995 Foundation Model Engineering (Columbia, Prof. Riccardo Miotto), group project idea #9.
 
