@@ -57,7 +57,7 @@ def log_run(run_id, kind, seconds, path=None, **fields):
 
 def source_fields(info):
     """Columns describing the evaluated model, from load_for_eval's `info`."""
-    model = formatting.MODEL_ID.split("/")[-1]
+    model = info.get("model_id", formatting.MODEL_ID).split("/")[-1]  # checkpoints and baselines record it
     if "config" in info:  # a checkpoint
         c = info["config"]
         precision = " (4-bit NF4 + adapter)" if c["method"] == "qlora" else ""

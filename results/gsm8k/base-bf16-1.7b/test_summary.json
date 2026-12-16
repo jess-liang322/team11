@@ -1,0 +1,41 @@
+{
+  "name": "base-bf16-1.7b",
+  "split": "test",
+  "n": 1319,
+  "accuracy": 0.8074298711144806,
+  "ci95": [
+    0.7862016679302501,
+    0.8286580742987112
+  ],
+  "status_counts": {
+    "labeled": 1289,
+    "fallback": 17,
+    "boxed": 9,
+    "unparsed": 4
+  },
+  "accuracy_by_status": {
+    "labeled": 0.8223429014740109,
+    "fallback": 0.0,
+    "boxed": 0.5555555555555556,
+    "unparsed": 0.0
+  },
+  "truncated": 25,
+  "mean_new_tokens": 226.68157695223655,
+  "seconds": 988.4686770439148,
+  "tokens_per_s": 302.48100617023056,
+  "questions_per_s": 1.3343872503320615,
+  "peak_gpu_gb": 15.187155968,
+  "gpu": "NVIDIA L4",
+  "settings": {
+    "batch_size": 128,
+    "max_new_tokens": 512,
+    "decoding": "greedy",
+    "limit": null
+  },
+  "eval_git_commit": "bb44ff69b01e82a594fca580fb409a0ec99b8fa6",
+  "source": {
+    "baseline": "bf16",
+    "model_id": "Qwen/Qwen3-1.7B",
+    "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e"
+  }
+}

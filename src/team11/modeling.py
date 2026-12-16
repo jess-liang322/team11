@@ -15,6 +15,31 @@ from pathlib import Path
 from team11 import formatting
 from team11.training import TrainConfig
 
+# Models a run can use. A run's model is stored in its TrainConfig.extra ("model_id", "model_revision"),
+# so every checkpoint is rebuilt on the model it was trained on. Runs without it are Qwen3-0.6B.
+MODELS = {
+    "0.6b": (formatting.MODEL_ID, formatting.MODEL_REVISION),
+    "1.7b": ("Qwen/Qwen3-1.7B", "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e"),  # same pin as scripts/memory_run.py
+}
+
+
+def model_of(cfg):
+    """(model_id, revision) a TrainConfig was trained on; Qwen3-0.6B for every run made before Dec 6."""
+    return (cfg.extra.get("model_id", formatting.MODEL_ID),
+            cfg.extra.get("model_revision", formatting.MODEL_REVISION))
+
+
+def model_extra(size):
+    """The TrainConfig.extra entries that select a model, e.g. model_extra("1.7b")."""
+    model_id, revision = MODELS[size]
+    return {"model_id": model_id, "model_revision": revision}
+
+
+def size_tag(model_id):
+    """Short name used in results folders for any model other than the default, e.g. "1.7b"."""
+    return next((k for k, (m, _) in MODELS.items() if m == model_id), model_id.split("/")[-1])
+
+
 # Same model flags for every method (docs/decisions.md, Nov 25).
 SHARED = dict(
     revision=formatting.MODEL_REVISION, force_hf=True, attn_implementation="sdpa",
@@ -73,8 +98,9 @@ def save_checkpoint(model, cfg, step, folder):
     folder.mkdir(parents=True, exist_ok=True)
     weights = {n: p.detach().cpu() for n, p in model.named_parameters() if p.requires_grad}
     torch.save(weights, folder / "trainable.pt")
+    model_id, revision = model_of(cfg)
     info = {"config": cfg.to_dict(), "step": step, "git_commit": git_commit(),
-            "model_id": formatting.MODEL_ID, "model_revision": formatting.MODEL_REVISION}
+            "model_id": model_id, "model_revision": revision}
     (folder / "config.json").write_text(json.dumps(info, indent=2))
 
 
@@ -88,7 +114,7 @@ def load_checkpoint(folder):
     c["lora_targets"] = tuple(c["lora_targets"])
     c["checkpoints"] = tuple(c["checkpoints"])
     cfg = TrainConfig(**c)
-    model = load_model(cfg)
+    model = load_model(cfg, *model_of(cfg))
     weights = torch.load(folder / "trainable.pt", map_location="cuda")
     result = model.load_state_dict(weights, strict=False)
     assert not result.unexpected_keys, f"saved weights the model doesn't have: {result.unexpected_keys[:5]}"
@@ -98,19 +124,32 @@ def load_checkpoint(folder):
     return model, cfg, info
 
 
-def load_for_eval(checkpoint=None, baseline=None):
+def load_for_eval(checkpoint=None, baseline=None, model="0.6b"):
     """Model to evaluate: a checkpoint folder, or an untrained baseline ("bf16" or "4bit").
+
+    `model` picks the baseline's size ("0.6b" or "1.7b"); a checkpoint always uses the model it was
+    trained on. Results of models other than 0.6B get a size tag ("base-bf16-1.7b",
+    "1.7b-lora_lr0.0002_s0-step435") so they can never mix with the 0.6B results.
 
     Baselines are the LoRA / QLoRA model with untrained adapters (B = 0), so the output is
     exactly the base model's, through the same code path as every checkpoint.
     Returns (model, name, info); name is used for the results folder.
     """
     if checkpoint:
-        model, _, info = load_checkpoint(checkpoint)  # full FT: fp32 weights (decisions.md, Dec 1)
+        net, cfg, info = load_checkpoint(checkpoint)  # full FT: fp32 weights (decisions.md, Dec 1)
         folder = Path(checkpoint)
-        return model, f"{folder.parent.name}-{folder.name}", info
+        name = f"{folder.parent.name}-{folder.name}"
+        model_id = model_of(cfg)[0]
+        if model_id != formatting.MODEL_ID and not name.startswith(size_tag(model_id)):
+            name = f"{size_tag(model_id)}-{name}"
+        return net, name, info
     if baseline not in ("bf16", "4bit"):
         raise ValueError(f"baseline must be 'bf16' or '4bit', got {baseline!r}")
+    if model not in MODELS:
+        raise ValueError(f"model must be one of {sorted(MODELS)}, got {model!r}")
     method = "qlora" if baseline == "4bit" else "lora"
-    model = load_model(TrainConfig(method=method, lr=0.0))
-    return model, f"base-{baseline}", {"baseline": baseline}
+    cfg = TrainConfig(method=method, lr=0.0, extra=model_extra(model))
+    net = load_model(cfg, *model_of(cfg))
+    name = f"base-{baseline}" + ("" if model == "0.6b" else f"-{model}")
+    model_id, revision = MODELS[model]
+    return net, name, {"baseline": baseline, "model_id": model_id, "model_revision": revision}

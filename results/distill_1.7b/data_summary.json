@@ -1,0 +1,26 @@
+{
+  "n_questions": 6973,
+  "n_kept": 5825,
+  "reasons": {
+    "kept": 5825,
+    "wrong answer": 900,
+    "longer than 512 tokens": 148,
+    "cut off at token limit": 100
+  },
+  "train_accuracy_of_untrained_model": 0.8573067546249821,
+  "mean_answer_tokens_kept": 199.0405150214592,
+  "mean_answer_tokens_all": 216.59414885988815,
+  "settings": {
+    "model": "untrained bf16 (load_for_eval baseline)",
+    "teacher": "1.7b",
+    "decoding": "greedy",
+    "batch_size": 128,
+    "max_new_tokens": 512,
+    "keep_statuses": [
+      "boxed",
+      "labeled"
+    ],
+    "limit": null
+  },
+  "git_commit": "bb44ff69b01e82a594fca580fb409a0ec99b8fa6"
+}

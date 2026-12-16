@@ -29,6 +29,8 @@ def parse_args():
     which = p.add_mutually_exclusive_group(required=True)
     which.add_argument("--checkpoint", help="a checkpoint folder written by train.py")
     which.add_argument("--baseline", choices=["bf16", "4bit"], help="untrained model")
+    p.add_argument("--model", default="0.6b", choices=["0.6b", "1.7b"],
+                   help="size of the untrained baseline (a checkpoint always uses the model it was trained on)")
     p.add_argument("--limit", type=int, default=None, help="every k-th question, about N in total (quick checks)")
     p.add_argument("--shots", type=int, default=5)
     p.add_argument("--batch-size", type=int, default=16, help="keep identical across models")
@@ -45,8 +47,9 @@ def main():
         test = test[::max(1, len(test) // args.limit)][:args.limit]
     prompts = mmlu.build_prompts(test, dev, args.shots)
 
-    model, name, info = load_for_eval(args.checkpoint, args.baseline)
-    tokenizer = formatting.load_tokenizer()
+    model, name, info = load_for_eval(args.checkpoint, args.baseline, args.model)
+    tokenizer = formatting.load_tokenizer(info.get("model_id", formatting.MODEL_ID),
+                                          info.get("model_revision", formatting.MODEL_REVISION))
     torch.cuda.reset_peak_memory_stats()
     start = time.time()
     logps = mmlu.score_prompts(model, tokenizer, prompts, args.batch_size)

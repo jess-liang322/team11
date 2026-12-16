@@ -35,6 +35,8 @@ def parse_args():
     which = p.add_mutually_exclusive_group(required=True)
     which.add_argument("--checkpoint", help="a checkpoint folder written by train.py")
     which.add_argument("--baseline", choices=["bf16", "4bit"], help="untrained model")
+    p.add_argument("--model", default="0.6b", choices=["0.6b", "1.7b"],
+                   help="size of the untrained baseline (a checkpoint always uses the model it was trained on)")
     p.add_argument("--split", choices=SPLITS, default="validation")
     p.add_argument("--limit", type=int, default=None, help="first N questions only (quick checks)")
     p.add_argument("--batch-size", type=int, default=128, help="keep identical across models")
@@ -98,8 +100,9 @@ def main():
     rows = formatting.load_jsonl(formatting.find_repo_root() / SPLITS[args.split])
     if args.limit:
         rows = rows[:args.limit]
-    model, name, info = load_for_eval(args.checkpoint, args.baseline)
-    tokenizer = formatting.load_tokenizer()
+    model, name, info = load_for_eval(args.checkpoint, args.baseline, args.model)
+    tokenizer = formatting.load_tokenizer(info.get("model_id", formatting.MODEL_ID),
+                                          info.get("model_revision", formatting.MODEL_REVISION))
 
     torch.cuda.reset_peak_memory_stats()
     start = time.time()
