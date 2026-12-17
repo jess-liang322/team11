@@ -77,3 +77,18 @@ def test_incomplete_file_is_an_error(tmp_path, small):
     write(tmp_path, "gsm8k", cr.model_name("teacher", "lora", 1), 50, n=99)
     with pytest.raises(ValueError, match="expected 100"):
         cr.load_rows(tmp_path, "gsm8k", cr.model_name("teacher", "lora", 1))
+
+
+def test_main_saves_json_csv_and_markdown(tmp_path, small, monkeypatch, capsys):
+    for base in ("base-bf16", "base-4bit"):
+        write(tmp_path, "gsm8k", base, 50)
+        write(tmp_path, "mmlu", base, 50)
+    for c in ("main", "teacher", "control"):
+        model(tmp_path, c, "lora", 0, 60, 50)
+    monkeypatch.setattr("sys.argv", ["compare_report_followups.py", "--root", str(tmp_path)])
+    cr.main()
+    d = tmp_path / cr.OUT_DIR
+    saved = json.loads((d / "comparison.json").read_text())
+    assert saved["seeds_found"]["teacher lora"] == [0] and saved["rows"]
+    assert (d / "comparison.csv").read_text().startswith("section,")
+    assert "## Decomposition" in (d / "comparison.md").read_text()

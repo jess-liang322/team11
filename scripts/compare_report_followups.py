@@ -19,7 +19,7 @@ correctness over the seeds, then a paired bootstrap over questions (95% CI, 10,0
 Needs the per-question files results/<gsm8k|mmlu>/<name>/test.jsonl (not in git; see
 scripts/fetch_report_inputs.sh). Anything missing is listed and skipped.
 Usage (repo root):  python scripts/compare_report_followups.py
-Writes results/report_followups/comparison.json and comparison.csv (commit both).
+Writes results/report_followups/comparison.{json,csv,md} (commit all three; the .md has the tables).
 """
 import argparse
 import csv
@@ -73,7 +73,7 @@ def pooled(root, ev, condition, method, seeds):
 
 
 def pts(diff, lo, hi):
-    return round(100 * diff, 2), round(100 * lo, 2), round(100 * hi, 2)
+    return tuple(round(100 * float(x), 2) for x in (diff, lo, hi))  # plain floats, so JSON can save them
 
 
 def accuracy(rows):
@@ -141,7 +141,7 @@ def compare(root):
                     out.append({"section": section, "method": m, "effect": effect, "a": a, "b": b, "eval": ev,
                                 "seeds": " ".join(map(str, common)), "n_seeds": len(common),
                                 "difference": d, "lo": lo, "hi": hi,
-                                "excludes_zero": lo > 0 or hi < 0})
+                                "excludes_zero": bool(lo > 0 or hi < 0)})
     return out, missing, seeds
 
 
@@ -151,35 +151,35 @@ def fmt(r, key=None):
     return f"{d:+.1f} [{lo:+.1f}, {hi:+.1f}]"
 
 
-def print_tables(out, missing, seeds):
-    print("Seeds found (both evaluations complete):")
-    for (c, m), s in seeds.items():
-        print(f"  {c:8s} {m:6s} {s or '-'}")
-    print("\n## Each condition vs its untrained start (points; paired 95% CI; seeds pooled per question)")
-    print("| Condition | Method | Eval | Seeds | Pooled acc. | Seed accs. | vs own start | vs bf16 |")
-    print("|---|---|---|---|---|---|---|---|")
+def tables(out, missing, seeds):
+    """The results as markdown (printed, and saved as comparison.md for the report)."""
+    L = ["Seeds found (both evaluations complete):", ""]
+    L += [f"- {c} {m}: {' '.join(map(str, s)) or 'none'}" for (c, m), s in seeds.items()]
+    L += ["", "## Each condition vs its untrained start",
+          "Points; paired 95% CI over test questions; seeds pooled per question. "
+          "Own start = base-bf16 for full FT and LoRA, base-4bit for QLoRA.", "",
+          "| Condition | Method | Eval | Seeds | Pooled acc. | Seed accs. | vs own start | vs bf16 | Answer tokens |",
+          "|---|---|---|---|---|---|---|---|---|"]
     for r in (r for r in out if r["section"] == "condition"):
-        own = f"{fmt(r, 'vs_own_start')} ({r['own_start_name']})" if "vs_own_start" in r else "missing"
+        own = fmt(r, "vs_own_start") if "vs_own_start" in r else "missing"
         bf = fmt(r, "vs_bf16") if "vs_bf16" in r else ""
-        print(f"| {r['condition']} | {r['method']} | {r['eval']} | {r['seeds']} | {r['pooled_accuracy']:.1f} "
-              f"| {r['seed_accuracies']} | {own} | {bf} |")
-    print("\n## Methods on teacher solutions (close = CI inside +-2)")
-    print("| Difference | Eval | Seeds | Points | Verdict |")
-    print("|---|---|---|---|---|")
-    for r in (r for r in out if r["section"] == "methods_on_teacher"):
-        print(f"| {r['a']} - {r['b']} | {r['eval']} | {r['seeds']} | {fmt(r)} | {r['verdict']} |")
-    for section, title in (("data_effect", "Data effects (seeds both conditions have)"),
-                           ("decomposition", "Decomposition (seeds all three conditions have; solutions + questions = total)")):
-        print(f"\n## {title}")
-        print("| Method | Effect | Difference | Eval | Seeds | Points | CI excludes 0 |")
-        print("|---|---|---|---|---|---|---|")
-        for r in (r for r in out if r["section"] == section):
-            print(f"| {r['method']} | {r['effect']} | {r['a']} - {r['b']} | {r['eval']} | {r['seeds']} "
-                  f"| {fmt(r)} | {'yes' if r['excludes_zero'] else 'no'} |")
+        L.append(f"| {r['condition']} | {r['method']} | {r['eval']} | {r['seeds']} | {r['pooled_accuracy']:.1f} "
+                 f"| {r['seed_accuracies']} | {own} | {bf} | {r.get('mean_new_tokens', '')} |")
+    L += ["", "## Methods on teacher solutions", "close = CI inside +-2 points; not close = CI entirely outside; "
+          "otherwise inconclusive.", "", "| Difference | Eval | Seeds | Points | Verdict |", "|---|---|---|---|---|"]
+    L += [f"| {r['a']} - {r['b']} | {r['eval']} | {r['seeds']} | {fmt(r)} | {r['verdict']} |"
+          for r in out if r["section"] == "methods_on_teacher"]
+    for section, title, note in (
+            ("data_effect", "Data effects", "Each difference pools the seeds both conditions have."),
+            ("decomposition", "Decomposition", "Seeds all three conditions have, so solutions + questions = total. "
+             "questions also includes 364 vs 435 updates.")):
+        L += ["", f"## {title}", note, "",
+              "| Method | Effect | Difference | Eval | Seeds | Points | CI excludes 0 |", "|---|---|---|---|---|---|---|"]
+        L += [f"| {r['method']} | {r['effect']} | {r['a']} - {r['b']} | {r['eval']} | {r['seeds']} "
+              f"| {fmt(r)} | {'yes' if r['excludes_zero'] else 'no'} |" for r in out if r["section"] == section]
     if missing:
-        print("\nMissing (skipped):")
-        for item in dict.fromkeys(missing):
-            print(f"  {item}")
+        L += ["", "Missing (skipped):", ""] + [f"- {m}" for m in dict.fromkeys(missing)]
+    return "\n".join(L) + "\n"
 
 
 def main():
@@ -188,7 +188,8 @@ def main():
     args = p.parse_args()
     root = Path(args.root) if args.root else formatting.find_repo_root()
     out, missing, seeds = compare(root)
-    print_tables(out, missing, seeds)
+    md = tables(out, missing, seeds)
+    print(md)
     if not out:
         print("\nnothing to compare yet")
         return
@@ -197,12 +198,13 @@ def main():
     (d / "comparison.json").write_text(json.dumps(
         {"seeds_found": {f"{c} {m}": s for (c, m), s in seeds.items()},
          "missing": list(dict.fromkeys(missing)), "rows": out}, indent=2) + "\n")
+    (d / "comparison.md").write_text(md)
     fields = list(dict.fromkeys(k for r in out for k in r))
     with open(d / "comparison.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
         w.writerows(out)
-    print(f"\nsaved {d / 'comparison.json'} and {d / 'comparison.csv'}")
+    print(f"saved comparison.json, comparison.csv and comparison.md in {d}")
 
 
 if __name__ == "__main__":
