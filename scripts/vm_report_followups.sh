@@ -63,7 +63,7 @@ start)
         echo "(or ALLOW_REGENERATE=1 to let the VM regenerate it, ~1.5 h, checked against the Dec 6 counts)"; exit 1; }
     [ -z "$(git status --porcelain -- scripts src)" ] || { echo "commit your changes to scripts/ and src/ first (the VM gets the committed branch)"; exit 1; }
     ensure_running
-    if on_vm "pgrep -f 'scripts/run_report_followups.sh' >/dev/null && echo RUNNING_ALREADY" | grep -q RUNNING_ALREADY; then
+    if on_vm "pgrep -f '[s]cripts/run_report_followups.sh' >/dev/null && echo RUNNING_ALREADY" | grep -q RUNNING_ALREADY; then
         echo "the run is already going on $VM; use status"; exit 0
     fi
     tmp=$(mktemp -d)
@@ -83,7 +83,7 @@ start)
            PARTS='${PARTS:-T C A B}' METHODS='${METHODS:-full lora qlora}' SEEDS_A='${SEEDS_A:-1 2}' SEEDS_B='${SEEDS_B:-0}' \
            setsid nohup bash -c 'NO_SHUTDOWN=1 bash scripts/run_report_followups.sh >> report_followups.log 2>&1; \
              echo \"exit \$? \$(date)\" > RUN_FINISHED; sleep $STAY; sudo shutdown -h now' > /dev/null 2>&1 < /dev/null & \
-           sleep 30; tail -3 $REMOTE_DIR/report_followups.log; pgrep -f scripts/run_report_followups.sh > /dev/null && echo 'run is going'"
+           sleep 30; tail -3 $REMOTE_DIR/report_followups.log; pgrep -f '[s]cripts/run_report_followups.sh' > /dev/null && echo 'run is going'"
     rm -rf "$tmp"
     ;;
 status)
