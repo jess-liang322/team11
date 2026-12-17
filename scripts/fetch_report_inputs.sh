@@ -43,8 +43,12 @@ if have full_lr1e-05_s2-step435; then echo "  full FT: already here"
 else get "$BUCKET/full_ft_dec6/full_ft_answers_dec6.tgz" "$TMP/full/x" && take_answers "$TMP/full" "*"; fi
 if have qlora_lr0.0002_s2-step435 && have base-4bit; then echo "  QLoRA: already here"
 else
-    echo "  QLoRA archive (571 MB)..."
-    get "$BUCKET/qlora_backup_nov29.tgz" "$TMP/qlora"
+    echo "  QLoRA archive (571 MB; only the answer files are unpacked, not the checkpoints)..."
+    mkdir -p "$TMP/qlora"
+    gcloud storage cp "$BUCKET/qlora_backup_nov29.tgz" "$TMP/qlora.tgz" > "$TMP/gcloud.log" 2>&1 \
+        || { tail -3 "$TMP/gcloud.log"; echo "could not download the QLoRA archive (permission? run: gcloud auth login)"; exit 1; }
+    tar tzf "$TMP/qlora.tgz" | grep -E '(gsm8k|mmlu)/(qlora_lr0\.0002_s[0-9]-step435|base-4bit)/test\.jsonl$' > "$TMP/qlora.list"
+    tar xzf "$TMP/qlora.tgz" -C "$TMP/qlora" -T "$TMP/qlora.list" && rm "$TMP/qlora.tgz"
     take_answers "$TMP/qlora" "qlora_lr0.0002_s*-step435"; take_answers "$TMP/qlora" "base-4bit"
 fi
 
