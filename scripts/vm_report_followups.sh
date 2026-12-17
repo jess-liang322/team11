@@ -79,11 +79,13 @@ start)
         to_vm "$TEACHER" "$REMOTE_DIR/$TEACHER"
     fi
     echo "== launching the run (the VM shuts down $STAY s after it ends)"
-    on_vm "cd $REMOTE_DIR && rm -f RUN_FINISHED && source ~/venv/bin/activate && \
+    # The && chain ends with ';' so the '&' below backgrounds only the run: otherwise this SSH session
+    # stays open for the whole run. setsid + nohup keep the run alive after SSH disconnects.
+    on_vm "cd $REMOTE_DIR && rm -f RUN_FINISHED && source ~/venv/bin/activate || exit 1; \
            PARTS='${PARTS:-T C A B}' METHODS='${METHODS:-full lora qlora}' SEEDS_A='${SEEDS_A:-1 2}' SEEDS_B='${SEEDS_B:-0}' \
            setsid nohup bash -c 'NO_SHUTDOWN=1 bash scripts/run_report_followups.sh >> report_followups.log 2>&1; \
              echo \"exit \$? \$(date)\" > RUN_FINISHED; sleep $STAY; sudo shutdown -h now' > /dev/null 2>&1 < /dev/null & \
-           sleep 30; tail -3 $REMOTE_DIR/report_followups.log; pgrep -f '[s]cripts/run_report_followups.sh' > /dev/null && echo 'run is going'"
+           sleep 30; tail -3 $REMOTE_DIR/report_followups.log"
     rm -rf "$tmp"
     ;;
 status)
