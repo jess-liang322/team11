@@ -1,0 +1,61 @@
+section,condition,method,eval,seeds,n_seeds,seed_accuracies,pooled_accuracy,mean_new_tokens,vs_own_start,vs_own_start_lo,vs_own_start_hi,own_start_name,vs_bf16,vs_bf16_lo,vs_bf16_hi,bf16_name,a,b,difference,lo,hi,verdict,effect,excludes_zero
+condition,main,full,gsm8k,0 1 2,3,48.52 48.37 51.10,49.33,99.0,-7.15,-9.58,-4.7,base-bf16,,,,,,,,,,,,
+condition,main,full,mmlu,0 1 2,3,46.68 46.91 46.45,46.68,,-0.53,-1.14,0.07,base-bf16,,,,,,,,,,,,
+condition,main,lora,gsm8k,0 1 2,3,47.31 48.07 49.58,48.32,99.5,-8.16,-10.69,-5.63,base-bf16,,,,,,,,,,,,
+condition,main,lora,mmlu,0 1 2,3,45.88 45.86 45.29,45.67,,-1.54,-2.2,-0.88,base-bf16,,,,,,,,,,,,
+condition,main,qlora,gsm8k,0 1 2,3,45.94 43.59 45.87,45.14,98.5,3.44,0.78,6.09,base-4bit,-11.35,-13.82,-8.79,base-bf16,,,,,,,,
+condition,main,qlora,mmlu,0 1 2,3,42.94 43.96 43.43,43.45,,-1.11,-1.81,-0.39,base-4bit,-3.77,-4.48,-3.03,base-bf16,,,,,,,,
+condition,teacher,full,gsm8k,0 1 2,3,65.81 64.97 66.19,65.66,225.5,9.17,6.85,11.52,base-bf16,,,,,,,,,,,,
+condition,teacher,full,mmlu,0 1 2,3,46.94 47.38 47.21,47.18,,-0.04,-0.56,0.48,base-bf16,,,,,,,,,,,,
+condition,teacher,lora,gsm8k,0 1 2,3,65.28 64.82 65.73,65.28,226.7,8.79,6.49,11.09,base-bf16,,,,,,,,,,,,
+condition,teacher,lora,mmlu,0 1 2,3,46.38 46.41 46.44,46.41,,-0.8,-1.36,-0.24,base-bf16,,,,,,,,,,,,
+condition,teacher,qlora,gsm8k,0 1 2,3,61.56 62.40 61.71,61.89,225.8,20.19,17.74,22.62,base-4bit,5.41,3.08,7.73,base-bf16,,,,,,,,
+condition,teacher,qlora,mmlu,0 1 2,3,44.39 44.07 44.16,44.21,,-0.34,-0.91,0.23,base-4bit,-3.01,-3.67,-2.34,base-bf16,,,,,,,,
+condition,control,full,gsm8k,0,1,48.14,48.14,104.3,-8.34,-11.14,-5.46,base-bf16,,,,,,,,,,,,
+condition,control,full,mmlu,0,1,46.89,46.89,,-0.33,-0.95,0.3,base-bf16,,,,,,,,,,,,
+condition,control,lora,gsm8k,0,1,47.08,47.08,103.3,-9.4,-12.28,-6.44,base-bf16,,,,,,,,,,,,
+condition,control,lora,mmlu,0,1,45.54,45.54,,-1.67,-2.41,-0.95,base-bf16,,,,,,,,,,,,
+condition,control,qlora,gsm8k,0,1,45.79,45.79,106.5,4.09,1.14,6.97,base-4bit,-10.69,-13.5,-7.81,base-bf16,,,,,,,,
+condition,control,qlora,mmlu,0,1,43.31,43.31,,-1.24,-1.99,-0.46,base-4bit,-3.9,-4.69,-3.08,base-bf16,,,,,,,,
+methods_on_teacher,,,gsm8k,0 1 2,3,,,,,,,,,,,,lora,full,-0.38,-1.57,0.81,close,,
+methods_on_teacher,,,mmlu,0 1 2,3,,,,,,,,,,,,lora,full,-0.77,-1.08,-0.46,close,,
+methods_on_teacher,,,gsm8k,0 1 2,3,,,,,,,,,,,,qlora,lora,-3.39,-4.95,-1.84,inconclusive,,
+methods_on_teacher,,,mmlu,0 1 2,3,,,,,,,,,,,,qlora,lora,-2.2,-2.78,-1.62,inconclusive,,
+methods_on_teacher,,,gsm8k,0 1 2,3,,,,,,,,,,,,qlora,full,-3.77,-5.28,-2.27,not close,,
+methods_on_teacher,,,mmlu,0 1 2,3,,,,,,,,,,,,qlora,full,-2.97,-3.59,-2.35,not close,,
+data_effect,,full,gsm8k,0 1 2,3,,,,,,,,,,,,teacher,main,16.33,14.23,18.45,,total,True
+data_effect,,full,mmlu,0 1 2,3,,,,,,,,,,,,teacher,main,0.5,0.07,0.92,,total,True
+decomposition,,full,gsm8k,0,1,,,,,,,,,,,,teacher,main,17.29,14.48,20.09,,total,True
+decomposition,,full,mmlu,0,1,,,,,,,,,,,,teacher,main,0.26,-0.27,0.8,,total,False
+data_effect,,full,gsm8k,0,1,,,,,,,,,,,,teacher,control,17.66,14.78,20.55,,solutions,True
+data_effect,,full,mmlu,0,1,,,,,,,,,,,,teacher,control,0.06,-0.48,0.59,,solutions,False
+decomposition,,full,gsm8k,0,1,,,,,,,,,,,,teacher,control,17.66,14.78,20.55,,solutions,True
+decomposition,,full,mmlu,0,1,,,,,,,,,,,,teacher,control,0.06,-0.48,0.59,,solutions,False
+data_effect,,full,gsm8k,0,1,,,,,,,,,,,,control,main,-0.38,-2.73,1.97,,questions,False
+data_effect,,full,mmlu,0,1,,,,,,,,,,,,control,main,0.21,-0.19,0.6,,questions,False
+decomposition,,full,gsm8k,0,1,,,,,,,,,,,,control,main,-0.38,-2.73,1.97,,questions,False
+decomposition,,full,mmlu,0,1,,,,,,,,,,,,control,main,0.21,-0.19,0.6,,questions,False
+data_effect,,lora,gsm8k,0 1 2,3,,,,,,,,,,,,teacher,main,16.96,14.81,19.11,,total,True
+data_effect,,lora,mmlu,0 1 2,3,,,,,,,,,,,,teacher,main,0.74,0.24,1.23,,total,True
+decomposition,,lora,gsm8k,0,1,,,,,,,,,,,,teacher,main,17.97,15.09,20.85,,total,True
+decomposition,,lora,mmlu,0,1,,,,,,,,,,,,teacher,main,0.51,-0.17,1.18,,total,False
+data_effect,,lora,gsm8k,0,1,,,,,,,,,,,,teacher,control,18.2,15.31,21.08,,solutions,True
+data_effect,,lora,mmlu,0,1,,,,,,,,,,,,teacher,control,0.84,0.21,1.47,,solutions,True
+decomposition,,lora,gsm8k,0,1,,,,,,,,,,,,teacher,control,18.2,15.31,21.08,,solutions,True
+decomposition,,lora,mmlu,0,1,,,,,,,,,,,,teacher,control,0.84,0.21,1.47,,solutions,True
+data_effect,,lora,gsm8k,0,1,,,,,,,,,,,,control,main,-0.23,-2.58,2.2,,questions,False
+data_effect,,lora,mmlu,0,1,,,,,,,,,,,,control,main,-0.33,-0.87,0.19,,questions,False
+decomposition,,lora,gsm8k,0,1,,,,,,,,,,,,control,main,-0.23,-2.58,2.2,,questions,False
+decomposition,,lora,mmlu,0,1,,,,,,,,,,,,control,main,-0.33,-0.87,0.19,,questions,False
+data_effect,,qlora,gsm8k,0 1 2,3,,,,,,,,,,,,teacher,main,16.76,14.61,18.9,,total,True
+data_effect,,qlora,mmlu,0 1 2,3,,,,,,,,,,,,teacher,main,0.76,0.22,1.31,,total,True
+decomposition,,qlora,gsm8k,0,1,,,,,,,,,,,,teacher,main,15.62,12.74,18.5,,total,True
+decomposition,,qlora,mmlu,0,1,,,,,,,,,,,,teacher,main,1.45,0.71,2.19,,total,True
+data_effect,,qlora,gsm8k,0,1,,,,,,,,,,,,teacher,control,15.77,12.96,18.57,,solutions,True
+data_effect,,qlora,mmlu,0,1,,,,,,,,,,,,teacher,control,1.08,0.39,1.76,,solutions,True
+decomposition,,qlora,gsm8k,0,1,,,,,,,,,,,,teacher,control,15.77,12.96,18.57,,solutions,True
+decomposition,,qlora,mmlu,0,1,,,,,,,,,,,,teacher,control,1.08,0.39,1.76,,solutions,True
+data_effect,,qlora,gsm8k,0,1,,,,,,,,,,,,control,main,-0.15,-2.5,2.2,,questions,False
+data_effect,,qlora,mmlu,0,1,,,,,,,,,,,,control,main,0.37,-0.23,0.97,,questions,False
+decomposition,,qlora,gsm8k,0,1,,,,,,,,,,,,control,main,-0.15,-2.5,2.2,,questions,False
+decomposition,,qlora,mmlu,0,1,,,,,,,,,,,,control,main,0.37,-0.23,0.97,,questions,False

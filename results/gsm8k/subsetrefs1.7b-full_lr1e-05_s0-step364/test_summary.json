@@ -1,0 +1,73 @@
+{
+  "name": "subsetrefs1.7b-full_lr1e-05_s0-step364",
+  "split": "test",
+  "n": 1319,
+  "accuracy": 0.48142532221379836,
+  "ci95": [
+    0.45489006823351025,
+    0.5079605761940864
+  ],
+  "status_counts": {
+    "labeled": 1274,
+    "fallback": 41,
+    "unparsed": 4
+  },
+  "accuracy_by_status": {
+    "labeled": 0.4976452119309262,
+    "fallback": 0.024390243902439025,
+    "unparsed": 0.0
+  },
+  "truncated": 45,
+  "mean_new_tokens": 104.25170583775588,
+  "seconds": 901.7662098407745,
+  "tokens_per_s": 152.48741691516682,
+  "questions_per_s": 1.4626851013112332,
+  "peak_gpu_gb": 14.061575168,
+  "gpu": "NVIDIA L4",
+  "settings": {
+    "batch_size": 128,
+    "max_new_tokens": 512,
+    "decoding": "greedy",
+    "limit": null
+  },
+  "eval_git_commit": "a0e55369bdee21c244f7f3360967d6fd10744fa7",
+  "source": {
+    "config": {
+      "method": "full",
+      "lr": 1e-05,
+      "seed": 0,
+      "epochs": 1.0,
+      "batch_size": 16,
+      "micro_batch": 4,
+      "max_length": 512,
+      "warmup_steps": 10,
+      "weight_decay": 0.0,
+      "grad_clip": 1.0,
+      "lora_rank": 16,
+      "lora_targets": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj"
+      ],
+      "checkpoints": [
+        0.2,
+        0.4,
+        0.6,
+        0.8,
+        1.0
+      ],
+      "extra": {
+        "train_file": "data/subset_refs_1.7b/train.jsonl",
+        "max_steps": null
+      }
+    },
+    "step": 364,
+    "git_commit": "a0e55369bdee21c244f7f3360967d6fd10744fa7",
+    "model_id": "Qwen/Qwen3-0.6B",
+    "model_revision": "c1899de289a04d12100db370d81485cdf75e47ca"
+  }
+}

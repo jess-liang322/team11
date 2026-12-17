@@ -1,0 +1,8 @@
+{
+  "n_reference_questions": 6973,
+  "n_kept": 5825,
+  "source_of_questions": "data/distill_1.7b/train.jsonl",
+  "source_of_solutions": "data/gsm8k_prepared/train.jsonl",
+  "same_order_as_teacher_file": true,
+  "git_commit": "1522838d5263fbda999f5a4c4603cf3a1d9344a8"
+}
