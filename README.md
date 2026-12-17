@@ -1,4 +1,4 @@
-# team11: Full Fine-Tuning vs. LoRA vs. QLoRA, and What Is Forgotten
+# Team 11: Full Fine-Tuning vs. LoRA vs. QLoRA, and What Is Forgotten
 
 COMS 4995 Foundation Model Engineering (Columbia, Prof. Riccardo Miotto), group project idea #9.
 
@@ -13,6 +13,11 @@ tuned per method and 3 seeds each, and compare:
 
 Training uses NVIDIA NeMo AutoModel's model class (`NeMoAutoModelForCausalLM`) with our own training
 loop, on one **NVIDIA L4 (24 GB)** on Google Cloud.
+
+Fine-tuning on GSM8K's reference solutions lowered GSM8K accuracy for full FT and LoRA. After the
+main results were frozen (Dec 4), follow-up experiments tested why: a larger model (Qwen3-1.7B),
+training on the model's own correct answers, and training on Qwen3-1.7B's correct answers with all
+three methods. See [Follow-up experiments](#follow-up-experiments-after-the-dec-4-results-freeze).
 
 **Team:** Candis Wu, Nikolaj Kim, Kira Jackson, Srinidhi Sathish, Jiasong Liang. Workstreams: data
 preparation · full fine-tuning · LoRA/QLoRA implementation · benchmark evaluation · resource
@@ -55,17 +60,33 @@ dollars and git commit to `results/runs.csv`.
 | Main runs, seeds 1–2 | `python scripts/train.py --method <m> --lr <lr> --seed 1` (then 2; seed 0 is the sweep run) | `checkpoints/<m>_lr<lr>_s<seed>/` | Yes |
 | Learning and forgetting per checkpoint | `python scripts/eval_all.py --method <m> --lr <lr>` | `results/main_<m>.csv` | Yes |
 | All of one method, unattended (in `tmux`; VM shuts down at the end) | `bash scripts/run_lora.sh` (seeds 0–2 + `eval_all.py`) | as above | Yes |
-| Seed-pooled results, "close" test | `python scripts/compare_methods.py` (add `--lr full=<lr>` once set) | `results/comparison.csv` | No (needs the answer files) |
+| Seed-pooled results, "close" test | `python scripts/compare_methods.py --lr full=1e-5` | `results/comparison.csv` | No (needs the answer files) |
 | Figures | `python scripts/plot_results.py` | `figures/learning_forgetting.png`, `figures/accuracy_by_step.png`, `figures/cost.png` | No |
 | Memory at Qwen3-1.7B | `python scripts/memory_run.py --method <m>` (full FT also `--precision bf16`) | rows in `results/runs.csv` | Yes |
 | Inference latency, throughput, $/1M tokens | `python scripts/bench_inference.py --serve bf16` (and `lora`, `qlora`) | `results/inference/*.json` | Yes |
-| Answer-limit check (512 vs 2,048 tokens) | `eval_gsm8k.py ... --max-new-tokens 2048 --batch-size 32 --out-dir results/gsm8k_tokens2048`, then `python scripts/check_token_limit.py` (see the script) | `results/gsm8k_tokens2048/` | Yes, then No |
+| Answer-limit check (512 vs 2,048 tokens, both at batch 32) | `eval_gsm8k.py ... --batch-size 32` with `--max-new-tokens 2048 --out-dir results/gsm8k_tokens2048` and with `--max-new-tokens 512 --out-dir results/gsm8k_tokens512_b32`, then `python scripts/check_token_limit.py --short-dir results/gsm8k_tokens512_b32` (see the script) | `results/gsm8k_tokens2048/`, `results/gsm8k_tokens512_b32/` | Yes, then No |
 | Hand check of answers | command in [docs/hand_check.md](docs/hand_check.md) | `docs/hand_check.md` | No (needs the answer files) |
 | MMLU scorer vs lm-evaluation-harness | `lm_eval ...` then `python scripts/check_mmlu_harness.py` (see the script) | `results/mmlu_harness_check/summary.json` | No |
 
 Per-question answer files (`results/*/*/test.jsonl`) and checkpoints are not in Git; they stay on the
 VM that produced them and are backed up to `gs://team11-fm-project`. After a grader change,
 `python scripts/regrade_gsm8k.py <files> --write` re-scores saved answers without a GPU.
+
+## Follow-up experiments (after the Dec 4 results freeze)
+
+One seed (0) each, otherwise the main-run settings: one epoch, batch 16, LR 2e-4 for LoRA and QLoRA
+and 1e-5 for full FT. Each `run_*.sh` script runs its whole experiment on one L4 VM (in `tmux` or with
+`nohup`), skips finished steps when restarted after a Spot reclaim, and shuts the VM down at the end
+(`NO_SHUTDOWN=1` keeps it running). Reasons and results: [docs/decisions.md](docs/decisions.md), Dec 6 rows.
+
+| Result | Command | Output | GPU? |
+|---|---|---|---|
+| Self-distillation: 0.6B LoRA trained on the untrained 0.6B model's own correct answers (264 updates) | `bash scripts/run_self_distill.sh` | `results/self_distill/`, `results/{gsm8k,mmlu}/selfdistill-lora_lr0.0002_s0-step264/` | Yes (~2.5 h) |
+| Scale: LoRA on Qwen3-1.7B with the reference solutions, vs untrained Qwen3-1.7B | `bash scripts/run_followups.sh` (steps C) | `results/scale_1.7b/comparison.json`, `results/{gsm8k,mmlu}/base-bf16-1.7b/`, `results/{gsm8k,mmlu}/1.7b-lora_lr0.0002_s0-step435/` | Yes (~5 h with the next row) |
+| Distillation: 0.6B LoRA trained on Qwen3-1.7B's correct answers (364 updates) | same script (steps A) | `results/distill_1.7b/`, `results/{gsm8k,mmlu}/distill1.7b-lora_lr0.0002_s0-step364/` | Yes |
+| Full FT and QLoRA on Qwen3-1.7B's answers; per-method comparison with the main runs | `bash scripts/run_distill_methods.sh` (needs `data/distill_1.7b/train.jsonl` from `run_followups.sh`) | `results/distill_methods/comparison.json`, `results/{gsm8k,mmlu}/distill1.7b-full_lr1e-05_s0-step364/`, `results/{gsm8k,mmlu}/distill1.7b-qlora_lr0.0002_s0-step364/` | Yes (~2–3 h) |
+| Comparisons only, from saved answer files | `python scripts/compare_self_distill.py --name <run>` (the forms for the 1.7B and distillation runs are in the script's docstring) and `python scripts/compare_distill_methods.py` | the `comparison.json` files above | No (needs the answer files) |
+| Follow-up analysis: paired differences, answer lengths, recovery plots | run `notebooks/Team11_Post_Experiments_Investigation_Plots.ipynb` (Colab or Jupyter) with the per-question answer files uploaded as archives; the archive names it expects are in its first code cells | `post_experiment_analysis/<timestamp>/outputs/` (not in Git) | No (needs the answer files) |
 
 ## Full fine-tuning (summary)
 Qwen3-0.6B, LR 1e-5 (sweep 5e-6 / 1e-5 / 2e-5), seeds 0–2, fp32 weights. Pooled over seeds vs untrained bf16:
@@ -87,17 +108,20 @@ Each is explained, with reasons and dates, in [docs/decisions.md](docs/decisions
 - **MMLU:** lm-evaluation-harness's format, scored by log-likelihood; verified against the harness
   itself on 285 questions (identical prompts and predictions).
 - **Statistics:** paired bootstrap 95% CIs over questions; 3 seeds pooled per question (rule fixed
-  before any test result); "close" = 95% CI of QLoRA − LoRA inside ±2 points.
+  before any test result); "close" = 95% CI of the difference between two methods (QLoRA − LoRA, LoRA − full FT,
+  QLoRA − full FT) inside ±2 points.
 
 ## Repo layout
 ```
-notebooks/        01 data prep (no GPU), 02 NeMo pilot (GPU)
+notebooks/        01 data prep (no GPU), 02 NeMo pilot (GPU), follow-up analysis (no GPU)
 src/team11/       shared code: formatting, grading, modeling, training settings, mmlu, stats, runlog
 scripts/          training, evaluation, analysis (see the table above) and environment checks
-results/          runs.csv (every kept run), per-model summaries, main_<m>.csv, comparison.csv
+results/          runs.csv (every kept run), per-model summaries, main_<m>.csv, comparison.csv;
+                  follow-ups in self_distill/, scale_1.7b/, distill_1.7b/, distill_methods/
 figures/          report figures
 tests/            pytest: grader, data hashes, chat template, loss mask, stats, MMLU format, eval checks
-docs/             decisions.md (decision log), project_map.md (HW3 → repo), gcp_setup.md, hand_check.md
+docs/             decisions.md (decision log), full_ft.md (full FT write-up), project_map.md (HW3 → repo),
+                  gcp_setup.md, hand_check.md, report_draft_qlora.md (QLoRA draft text for the report)
 ```
 Never commit data, checkpoints, model weights, tokens or keys.
 

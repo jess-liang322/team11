@@ -246,4 +246,3 @@ service-account*.json
 venv/
 .ipynb_checkpoints/
 .DS_Store
-.claude/settings.local.json
