@@ -61,10 +61,11 @@ dollars and git commit to `results/runs.csv`.
 | Learning and forgetting per checkpoint | `python scripts/eval_all.py --method <m> --lr <lr>` | `results/main_<m>.csv` | Yes |
 | All of one method, unattended (in `tmux`; VM shuts down at the end) | `bash scripts/run_lora.sh` (seeds 0–2 + `eval_all.py`) | as above | Yes |
 | Seed-pooled results, "close" test | `python scripts/compare_methods.py --lr full=1e-5` | `results/comparison.csv` | No (needs the answer files) |
-| Figures | `python scripts/plot_results.py` | `figures/learning_forgetting.png`, `figures/accuracy_by_step.png`, `figures/cost.png` | No |
+| Figures | `python scripts/plot_results.py` | `figures/learning_forgetting.png`, `figures/accuracy_by_step.png`, `figures/cost.png`, `figures/accuracy_memory.pdf` (accuracy vs peak memory, original vs teacher solutions) | No |
 | Memory at Qwen3-1.7B | `python scripts/memory_run.py --method <m>` (full FT also `--precision bf16`) | rows in `results/runs.csv` | Yes |
 | Inference latency, throughput, $/1M tokens | `python scripts/bench_inference.py --serve bf16` (and `lora`, `qlora`) | `results/inference/*.json` | Yes |
 | Answer-limit check (512 vs 2,048 tokens, both at batch 32) | `eval_gsm8k.py ... --batch-size 32` with `--max-new-tokens 2048 --out-dir results/gsm8k_tokens2048` and with `--max-new-tokens 512 --out-dir results/gsm8k_tokens512_b32`, then `python scripts/check_token_limit.py --short-dir results/gsm8k_tokens512_b32` (see the script) | `results/gsm8k_tokens2048/`, `results/gsm8k_tokens512_b32/` | Yes, then No |
+| Questions lost to fine-tuning (report Section 5.2, Appendix E): counts, lengths, 20 sampled answers | `python scripts/analyze_right_to_wrong.py results/gsm8k/base-bf16/test.jsonl results/gsm8k/lora_lr0.0002_s0-step435/test.jsonl`; labels in [docs/right_to_wrong.md](docs/right_to_wrong.md) | printed | No (needs the answer files) |
 | Hand check of answers | command in [docs/hand_check.md](docs/hand_check.md) | `docs/hand_check.md` | No (needs the answer files) |
 | MMLU scorer vs lm-evaluation-harness | `lm_eval ...` then `python scripts/check_mmlu_harness.py` (see the script) | `results/mmlu_harness_check/summary.json` | No |
 
@@ -74,10 +75,10 @@ VM that produced them and are backed up to `gs://team11-fm-project`. After a gra
 
 ## Follow-up experiments (after the Dec 4 results freeze)
 
-One seed (0) each, otherwise the main-run settings: one epoch, batch 16, LR 2e-4 for LoRA and QLoRA
+One seed (0) each, except the Dec 17 report follow-ups (teacher runs at seeds 0–2), otherwise the main-run settings: one epoch, batch 16, LR 2e-4 for LoRA and QLoRA
 and 1e-5 for full FT. Each `run_*.sh` script runs its whole experiment on one L4 VM (in `tmux` or with
 `nohup`), skips finished steps when restarted after a Spot reclaim, and shuts the VM down at the end
-(`NO_SHUTDOWN=1` keeps it running). Reasons and results: [docs/decisions.md](docs/decisions.md), Dec 6 rows.
+(`NO_SHUTDOWN=1` keeps it running). Reasons and results: [docs/decisions.md](docs/decisions.md), Dec 6 and Dec 17 rows.
 
 | Result | Command | Output | GPU? |
 |---|---|---|---|
@@ -86,6 +87,8 @@ and 1e-5 for full FT. Each `run_*.sh` script runs its whole experiment on one L4
 | Distillation: 0.6B LoRA trained on Qwen3-1.7B's correct answers (364 updates) | same script (steps A) | `results/distill_1.7b/`, `results/{gsm8k,mmlu}/distill1.7b-lora_lr0.0002_s0-step364/` | Yes |
 | Full FT and QLoRA on Qwen3-1.7B's answers; per-method comparison with the main runs | `bash scripts/run_distill_methods.sh` (needs `data/distill_1.7b/train.jsonl` from `run_followups.sh`) | `results/distill_methods/comparison.json`, `results/{gsm8k,mmlu}/distill1.7b-full_lr1e-05_s0-step364/`, `results/{gsm8k,mmlu}/distill1.7b-qlora_lr0.0002_s0-step364/` | Yes (~2–3 h) |
 | Comparisons only, from saved answer files | `python scripts/compare_self_distill.py --name <run>` (the forms for the 1.7B and distillation runs are in the script's docstring) and `python scripts/compare_distill_methods.py` | the `comparison.json` files above | No (needs the answer files) |
+| Report follow-ups (professor's feedback): teacher runs at seeds 1–2, and a control trained on the reference solutions for the teacher's 5,825 questions in the same order (seed 0), splitting the gain into solutions vs questions. Summary for the report: [results/report_followups/README.md](results/report_followups/README.md) | `bash scripts/run_report_followups.sh` on the VM, or `bash scripts/vm_report_followups.sh start` / `status` / `collect` from a laptop (needs `data/distill_1.7b/train.jsonl`) | `results/{gsm8k,mmlu}/distill1.7b-*_s{1,2}-step364/`, `results/{gsm8k,mmlu}/subsetrefs1.7b-*_s0-step364/`, `results/subset_refs_1.7b/` | Yes (~7 h) |
+| Report follow-ups, statistics only | `bash scripts/fetch_report_inputs.sh <the two archives in gs://team11-fm-project/backups/report_followups/20261217/>` then `python scripts/compare_report_followups.py` | `results/report_followups/comparison.{md,csv,json}` | No (downloads the answer files) |
 | Follow-up analysis: paired differences, answer lengths, recovery plots | run `notebooks/Team11_Post_Experiments_Investigation_Plots.ipynb` (Colab or Jupyter) with the per-question answer files uploaded as archives; the archive names it expects are in its first code cells | `post_experiment_analysis/<timestamp>/outputs/` (not in Git) | No (needs the answer files) |
 
 ## Full fine-tuning (summary)
@@ -117,7 +120,8 @@ notebooks/        01 data prep (no GPU), 02 NeMo pilot (GPU), follow-up analysis
 src/team11/       shared code: formatting, grading, modeling, training settings, mmlu, stats, runlog
 scripts/          training, evaluation, analysis (see the table above) and environment checks
 results/          runs.csv (every kept run), per-model summaries, main_<m>.csv, comparison.csv;
-                  follow-ups in self_distill/, scale_1.7b/, distill_1.7b/, distill_methods/
+                  follow-ups in self_distill/, scale_1.7b/, distill_1.7b/, distill_methods/,
+                  subset_refs_1.7b/, report_followups/
 figures/          report figures
 tests/            pytest: grader, data hashes, chat template, loss mask, stats, MMLU format, eval checks
 docs/             decisions.md (decision log), full_ft.md (full FT write-up), project_map.md (HW3 → repo),
