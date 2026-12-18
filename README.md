@@ -138,5 +138,5 @@ Forgets Less* (TMLR) · Schulman / Thinking Machines 2025, *LoRA Without Regret*
 (Apache 2.0) · GSM8K (MIT) · MMLU (MIT) · NeMo AutoModel docs: https://docs.nvidia.com/nemo/automodel/latest
 
 ## AI-use disclosure
-We used Claude (Anthropic) to help write and review code and documentation in this repository, and
+We used Claude to help write and review code and documentation in this repository, and
 ChatGPT to research and narrow the project's scope. A full disclosure is included in each deliverable.
