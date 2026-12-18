@@ -1,6 +1,6 @@
 # Questions lost by fine-tuning on the reference solutions
 
-Report Section 5.2 and Appendix E. Untrained Qwen3-0.6B (`base-bf16`) against seed-0 LoRA on the
+Report Section 5.2. Untrained Qwen3-0.6B (`base-bf16`) against seed-0 LoRA on the
 original solutions (`lora_lr0.0002_s0-step435`), GSM8K test set. Command (no GPU; needs the answer files):
 
 ```

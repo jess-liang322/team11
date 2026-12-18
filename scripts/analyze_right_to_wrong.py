@@ -1,4 +1,4 @@
-"""Questions the untrained model got right and seed-0 LoRA got wrong (report Section 5.2, Appendix E).
+"""Questions the untrained model got right and seed-0 LoRA got wrong (report Section 5.2).
 
 Compares two GSM8K answer files question by question and prints:
 - how many questions went right -> wrong and wrong -> right,
