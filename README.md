@@ -17,7 +17,10 @@ loop, on one **NVIDIA L4 (24 GB)** on Google Cloud.
 Fine-tuning on GSM8K's reference solutions lowered GSM8K accuracy for full FT and LoRA. After the
 main results were frozen (Dec 4), follow-up experiments tested why: a larger model (Qwen3-1.7B),
 training on the model's own correct answers, and training on Qwen3-1.7B's correct answers with all
-three methods. See [Follow-up experiments](#follow-up-experiments-after-the-dec-4-results-freeze).
+three methods. Qwen3-1.7B's answers turned the drop into a gain for every method (three seeds each:
+GSM8K 65.7% full FT, 65.3% LoRA, 61.9% QLoRA, vs 56.5% untrained), and a control trained on the
+reference solutions for the same questions showed that the solutions, not the questions, make the
+difference. See [Follow-up experiments](#follow-up-experiments-after-the-dec-4-results-freeze).
 
 **Team:** Candis Wu, Nikolaj Kim, Kira Jackson, Srinidhi Sathish, Jiasong Liang. Workstreams: data
 preparation · full fine-tuning · LoRA/QLoRA implementation · benchmark evaluation · resource
@@ -56,7 +59,7 @@ dollars and git commit to `results/runs.csv`.
 |---|---|---|---|
 | Untrained baselines, GSM8K | `python scripts/eval_gsm8k.py --baseline bf16 --split test` (and `--baseline 4bit`) | `results/gsm8k/base-*/` | Yes |
 | Untrained baselines, MMLU | `python scripts/eval_mmlu.py --baseline bf16` (and `--baseline 4bit`) | `results/mmlu/base-*/` | Yes |
-| LR sweep (validation) | `python scripts/sweep.py --method <m> --lrs 1e-4 2e-4 4e-4` | `results/gsm8k/<run>-step435/validation_summary.json` | Yes |
+| LR sweep (validation) | `python scripts/sweep.py --method <m> --lrs 1e-4 2e-4 4e-4` (LoRA, QLoRA); `--lrs 5e-6 1e-5 2e-5` (full FT) | `results/gsm8k/<run>-step435/validation_summary.json` | Yes |
 | Main runs, seeds 1–2 | `python scripts/train.py --method <m> --lr <lr> --seed 1` (then 2; seed 0 is the sweep run) | `checkpoints/<m>_lr<lr>_s<seed>/` | Yes |
 | Learning and forgetting per checkpoint | `python scripts/eval_all.py --method <m> --lr <lr>` | `results/main_<m>.csv` | Yes |
 | All of one method, unattended (in `tmux`; VM shuts down at the end) | `bash scripts/run_lora.sh` (seeds 0–2 + `eval_all.py`) | as above | Yes |
@@ -125,7 +128,7 @@ results/          runs.csv (every kept run), per-model summaries, main_<m>.csv, 
 figures/          report figures
 tests/            pytest: grader, data hashes, chat template, loss mask, stats, MMLU format, eval checks
 docs/             decisions.md (decision log), full_ft.md (full FT write-up), project_map.md (HW3 → repo),
-                  gcp_setup.md, hand_check.md, report_draft_qlora.md (QLoRA draft text for the report)
+                  gcp_setup.md, hand_check.md, right_to_wrong.md (questions lost to fine-tuning)
 ```
 Never commit data, checkpoints, model weights, tokens or keys.
 
@@ -135,5 +138,5 @@ Forgets Less* (TMLR) · Schulman / Thinking Machines 2025, *LoRA Without Regret*
 (Apache 2.0) · GSM8K (MIT) · MMLU (MIT) · NeMo AutoModel docs: https://docs.nvidia.com/nemo/automodel/latest
 
 ## AI-use disclosure
-We used Claude (Anthropic) to help draft documentation and code in this repository. A full disclosure
-is included in each deliverable.
+We used Claude (Anthropic) to help write and review code and documentation in this repository, and
+ChatGPT to research and narrow the project's scope. A full disclosure is included in each deliverable.
