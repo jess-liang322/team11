@@ -110,6 +110,38 @@ Suggested wording (adapt freely):
 - Full FT seed 1 (teacher) was trained on a Spot VM that was reclaimed during scoring; scoring
   restarted from the saved checkpoint, so the result is unaffected.
 
+## Compute and cost
+
+One NVIDIA L4 (g2-standard-4, us-central1-a), Dec 17. Dollar figures are time × GCP list price
+(on-demand $0.71/h, Spot $0.28/h), the same convention as `results/runs.csv`.
+
+| | Jobs | GPU hours | Cost |
+|---|---|---|---|
+| Training (9 runs) | 9 | 1.77 | $1.18 |
+| GSM8K scoring | 10 | 2.71 | $1.92 |
+| MMLU scoring | 10 | 2.30 | $1.64 |
+| **Logged jobs** (the 29 Dec 17 rows of `results/runs.csv`) | 29 | **6.78** | **$4.73** |
+| **VM time billed** (start/stop times from the GCP audit log) | | **7.30** (6.86 on-demand + 0.44 Spot) | **$5.00** |
+
+- **By condition:** teacher seeds 1–2: 4.25 h, $2.94; control: 2.04 h, $1.45. The extra scoring job of each
+  kind is a re-check of the untrained 4-bit model (0.49 h, $0.35; same scores as before, 41.7% / 44.6%).
+- **One run** (training + both evaluations) takes 38–45 minutes of GPU time: about $0.50 on-demand, $0.20 on Spot.
+- **Scoring is 74% of the GPU time**; training is 26%.
+- **Why on-demand:** the Spot VM was reclaimed after 20 minutes and L4s were out of stock in two zones,
+  so we switched to on-demand to finish before the deadline. The same 7.3 hours on Spot would have cost
+  about $2.05.
+- **Overhead:** the VM ran 0.5 h longer than the logged jobs (model loading and saving, setup, the Spot
+  attempt cut short). It was stopped 4 minutes after the run ended.
+- **Memory and speed per training run** (teacher data): full FT 14.1 GB, 1.93 s/update; LoRA 5.2 GB,
+  1.83 s/update; QLoRA 4.6 GB, 2.26 s/update. Control (shorter answers, ~104 vs ~226 tokens): 13.7 / 4.7 /
+  4.0 GB and 1.48 / 1.76 / 2.23 s/update. The memory ranking matches the main runs.
+- **Not included:** disk storage (the 200 GB boot disk costs about $0.66/day whether or not the VM
+  runs), the bucket (20 MB) and Cloud NAT, all cents for one day. Credits are not subtracted; the
+  actual bill is in the GCP console under Billing → Reports.
+- **For context:** everything in `results/runs.csv` adds up to 33.6 GPU-hours and $14.42 (149 jobs).
+  These follow-ups are 6.78 h and $4.73 of that: a fifth of the hours but a third of the dollars,
+  because they ran on-demand.
+
 ## Where everything is
 
 In git (this branch):
