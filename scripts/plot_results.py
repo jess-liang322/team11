@@ -96,13 +96,10 @@ def learning_forgetting(root, main, pooled, out):
                 markerfacecolor="white", markeredgewidth=1.5, zorder=2)
         p = pooled.get(method, {})
         g, m = pooled_vs_bf16(p["gsm8k"]) if p else None, pooled_vs_bf16(p["mmlu"]) if p else None
-        # step labels only at the first and last checkpoint, below the marker; the last goes above
-        # instead when the pooled point (and its GSM8K error bar) lies lower, so the bar never crosses it
-        ax.annotate(f"step {pts[1]['step']}", (x[1], y[1]), xytext=(0, -13),
-                    textcoords="offset points", ha="center", fontsize=8, color=INK_2)
-        above = bool(m) and m[0] < y[-1]
-        ax.annotate(f"step {pts[-1]['step']}", (x[-1], y[-1]), xytext=(0, 7 if above else -13),
-                    textcoords="offset points", ha="center", fontsize=8, color=INK_2)
+        # step label at the first checkpoint only, to its left (the curve leaves it to the right);
+        # the line ends at the last checkpoint, and the note says steps run 87 to 435
+        ax.annotate(f"step {pts[1]['step']}", (x[1], y[1]), xytext=(-8, -3),
+                    textcoords="offset points", ha="right", fontsize=8, color=INK_2)
         if g and m:  # pooled final result, paired 95% CIs on both axes
             ax.errorbar(g[0], m[0], xerr=[[g[0] - g[1]], [g[2] - g[0]]], yerr=[[m[0] - m[1]], [m[2] - m[0]]],
                         fmt=s["marker"], color=s["color"], markersize=10, markeredgecolor="white",
@@ -125,11 +122,12 @@ def learning_forgetting(root, main, pooled, out):
     ax.set_title("Learning vs forgetting during one epoch, all vs untrained bf16\n"
                  f"(untrained bf16 = GSM8K test {bf16['gsm8k']:.1f}%, MMLU 5-shot {bf16['mmlu']:.1f}%)",
                  color=INK, fontsize=11, loc="left")
-    note = ["Open markers: seed 0 at steps 87–435; dashed: untrained → first checkpoint (not measured between)."]
+    note = ["Open markers: seed 0, steps 87 to 435 along each line; "
+            "dashed: untrained → first checkpoint (not measured between)."]
     if pooled:
         note.append("Filled marker: 3 seeds pooled, paired 95% CI vs untrained bf16.  " + "; ".join(own_notes))
     fig.text(0.01, 0.01, "\n".join(note), fontsize=7.5, color=INK_2)
-    ax.margins(x=0.08, y=0.12)
+    ax.margins(x=0.12, y=0.12)  # room for the step labels left of the leftmost checkpoint
     style_axes(ax)
     fig.tight_layout(rect=(0, 0.06, 1, 1))
     fig.savefig(out, dpi=200)
@@ -171,8 +169,8 @@ def accuracy_by_step(root, main, out):
         ax.set_xticks([87, 174, 261, 348, 435])
         ax.set_xlim(60, 500)
         style_axes(ax)
-    if len(main) >= 2:  # one method: the direct label is enough
-        axes[0].legend(frameon=False, fontsize=9, loc="lower right")
+    # no legend in the first two panels: each line is named at its end (a legend there sat on the
+    # untrained 4-bit line); the length panel, whose lines overlap, has its own legend
     fig.tight_layout()
     fig.savefig(out, dpi=200)
     plt.close(fig)
@@ -189,8 +187,9 @@ def chosen_lr(rows):
 
 def bar_labels(ax, bars, texts):
     for b, t in zip(bars, texts):
+        # va="bottom": a multi-line label sits wholly above the bar (baseline anchoring sank it in)
         ax.annotate(t, (b.get_x() + b.get_width() / 2, b.get_height()), xytext=(0, 3),
-                    textcoords="offset points", ha="center", fontsize=8, color=INK)
+                    textcoords="offset points", ha="center", va="bottom", fontsize=8, color=INK)
 
 
 EPOCH_UPDATES = 435  # one epoch: 6,973 examples at batch 16, the same for every method
@@ -278,7 +277,8 @@ def cost(root, main, out):
     ax.set_xticks(range(len(methods)), [STYLE[m]["label"] for m in methods])
     ax.set_title("Training time, 1 epoch at 0.6B (min)", color=INK, fontsize=10, loc="left")
     # (c, d) inference per serving mode: one series, so one neutral colour; names on the axis
-    serve_names = {"bf16": "bf16\n(full FT,\nmerged LoRA)", "lora": "bf16 + LoRA\nadapter\n(unmerged)",
+    # short lines, so neighbouring tick labels don't run together
+    serve_names = {"bf16": "bf16\n(full FT,\nmerged\nLoRA)", "lora": "bf16 +\nLoRA\nadapter\n(unmerged)",
                    "qlora": "4-bit +\nadapter\n(QLoRA)"}
     keys = list(infer)
     for ax, key, title, fmt in [
@@ -318,6 +318,89 @@ def cost(root, main, out):
     plt.close(fig)
 
 
+TEACHER_UPDATES = 364  # one epoch of the 5,825 Qwen3-1.7B answers (and of the matched-question control)
+
+
+def accuracy_memory(root, main, out):
+    """GSM8K test accuracy vs peak training memory, original (hollow) vs teacher (filled) solutions.
+
+    One point per method and training-solution source: mean over seeds 0-2 of the final checkpoint's
+    GSM8K accuracy (equal to the per-question pooled accuracy, same 1,319 questions), error bar =
+    seed range. Memory = mean peak training memory of those runs (results/runs.csv). Teacher runs are
+    the 364-update runs on data/distill_1.7b; the matched-question control (data/subset_refs_1.7b,
+    same update count) is excluded. A method without all three teacher seeds is left out.
+    """
+    runs = read_csv(root / "results" / "runs.csv")
+    base = {b: 100 * summary(root, "gsm8k", f"base-{b}")["accuracy"] for b in ("bf16", "4bit")}
+
+    def train_memory(m, lr, updates):
+        """Mean peak memory over seeds 0-2 (latest row per seed), control runs excluded."""
+        latest = {}
+        for r in runs:
+            if (r["kind"] == "train" and r["method"] == m and r["model"] == "Qwen3-0.6B" and r["lr"]
+                    and abs(float(r["lr"]) - lr) < 1e-12 and r["updates"] == str(updates)
+                    and r["seed"] in ("0", "1", "2") and "subset_refs" not in r["notes"]):
+                latest[r["seed"]] = float(r["peak_gpu_gb"])
+        return sum(latest.values()) / len(latest) if len(latest) == 3 else None
+
+    points = {}
+    for m, rows in main.items():
+        lr = chosen_lr(rows)
+        orig = [float(r["gsm8k"]) for r in rows if r["seed"] in ("0", "1", "2") and r["step"] == str(EPOCH_UPDATES)]
+        teach = [summary(root, "gsm8k", f"distill1.7b-{m}_lr{lr:g}_s{s}-step{TEACHER_UPDATES}") for s in range(3)]
+        if len(orig) != 3 or None in teach:
+            continue
+        teach = [100 * s["accuracy"] for s in teach]
+        mem = {"orig": train_memory(m, lr, EPOCH_UPDATES), "teach": train_memory(m, lr, TEACHER_UPDATES)}
+        if None in mem.values():
+            continue
+        points[m] = {"orig": (mem["orig"], orig), "teach": (mem["teach"], teach)}
+    if not points:
+        print("accuracy_memory: no method has all three teacher seeds yet; figure skipped")
+        return
+
+    fig, ax = plt.subplots(figsize=(6.4, 3.8))
+    style_axes(ax)
+    for b, label in (("bf16", "Untrained bf16"), ("4bit", "Untrained 4-bit")):
+        ax.axhline(base[b], color=INK_2, linewidth=1, linestyle=(0, (4, 3)), zorder=1)
+        # mid-chart: clear of the arrows (x of about 4-5 GB and 14 GB)
+        ax.annotate(f"{label} {base[b]:.1f}%", (9.5, base[b]), xytext=(0, 3), textcoords="offset points",
+                    ha="center", va="bottom", fontsize=8, color=INK_2)
+    for m, p in points.items():
+        s = STYLE[m]
+        xy = {}
+        for kind, (mem, accs) in p.items():
+            mean = sum(accs) / 3
+            xy[kind] = (mem, mean)
+            ax.errorbar(mem, mean, yerr=[[mean - min(accs)], [max(accs) - mean]], fmt="none",
+                        ecolor=s["color"], elinewidth=1.5, capsize=3, zorder=2)
+            filled = kind == "teach"
+            ax.plot(mem, mean, marker=s["marker"], markersize=9, linestyle="none", zorder=3,
+                    markerfacecolor=s["color"] if filled else "white", markeredgecolor=s["color"],
+                    markeredgewidth=2)
+        ax.annotate("", xy=xy["teach"], xytext=xy["orig"], zorder=1,
+                    arrowprops=dict(arrowstyle="-|>", color=GRID_ARROW, linewidth=1.2, shrinkA=7, shrinkB=7))
+        left = m == "qlora"  # LoRA's arrow runs just right of QLoRA's point
+        ax.annotate(s["label"], xy["teach"], xytext=(-9 if left else 9, 0), textcoords="offset points",
+                    ha="right" if left else "left", va="center", fontsize=9, color=INK)
+    # legend for the fill encoding only; method identity is labelled directly at each point
+    ax.plot([], [], marker="o", markersize=8, linestyle="none", markerfacecolor="white",
+            markeredgecolor=INK_2, markeredgewidth=2, label="Original GSM8K solutions (435 updates)")
+    ax.plot([], [], marker="o", markersize=8, linestyle="none", color=INK_2,
+            label="Qwen3-1.7B (teacher) solutions (364 updates)")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.6, 1.0), fontsize=8, frameon=False)
+    ax.set_xlim(0, 16)
+    ax.set_ylim(35, 72)
+    ax.set_xlabel("Peak training memory (GB), one NVIDIA L4", color=INK, fontsize=9)
+    ax.set_ylabel("GSM8K test accuracy (%)", color=INK, fontsize=9)
+    fig.tight_layout()
+    fig.savefig(out)
+    plt.close(fig)
+
+
+GRID_ARROW = "#9a9a9a"
+
+
 def main():
     root = formatting.find_repo_root()
     main_rows = {m: read_csv(root / "results" / f"main_{m}.csv")
@@ -336,8 +419,9 @@ def main():
     learning_forgetting(root, main_rows, pooled, out / "learning_forgetting.png")
     accuracy_by_step(root, main_rows, out / "accuracy_by_step.png")
     cost(root, main_rows, out / "cost.png")
+    accuracy_memory(root, main_rows, out / "accuracy_memory.pdf")
     print(f"methods: {', '.join(main_rows)}; pooled points: {', '.join(pooled) or 'none yet'}")
-    print(f"saved learning_forgetting.png, accuracy_by_step.png and cost.png in {out}")
+    print(f"saved learning_forgetting.png, accuracy_by_step.png, cost.png and accuracy_memory.pdf in {out}")
 
 
 if __name__ == "__main__":
